@@ -5,7 +5,7 @@
 
     <ContentHeader>
       <h1 class="text-h5 font-weight-bold">{{ serbiaMode ? 'Global' : 'General' }}</h1>
-      <template #right>
+      <template v-if="!serbiaMode" #right>
         <v-btn color="success" style="height: 48px" :loading="saving" @click="save">Save</v-btn>
       </template>
     </ContentHeader>
@@ -57,12 +57,14 @@
             Excluded items show as
             <v-chip size="x-small" color="error" variant="tonal" label class="mx-1">Not allowed</v-chip>
             when selecting conditions or gift products in a rule.
+            In a whole-cart promotion excluded SKUs are not counted in the subtotal and get no discount.
           </p>
           <p v-else class="text-caption text-medium-emphasis mb-4">
             Anything listed below is excluded from every promotion. Use Configure to see every item with
             its status, search, select several at once or paste a list of SKUs. Excluded items show as
             <v-chip size="x-small" color="error" variant="tonal" label class="mx-1">Not allowed</v-chip>
             when selecting conditions or gift products in a rule.
+            In a whole-cart promotion excluded SKUs are not counted in the subtotal and get no discount.
           </p>
 
           <ExcludedItemsField
@@ -93,13 +95,17 @@
           />
 
           <ExcludedItemsField
-            v-model="form.excludedSkus"
+            :model-value="form.excludedSkus"
+            @update:model-value="onExcludedSkusApplied"
             :items="skuItems"
             label="Product SKUs"
             noun="SKUs"
             bulk
             :mvp="serbiaMode"
+            :rules="promotionsStore.items"
+            :rule-link-base="ruleLinkBase"
           />
+
         </v-card>
 
         <!-- Prioritization & combinability -->
@@ -178,6 +184,10 @@
           >
             Tax is applied to original item prices. Verify this complies with local tax regulations before using in production.
           </v-alert>
+
+          <div v-if="serbiaMode" class="d-flex justify-end mt-4">
+            <v-btn color="success" size="large" :loading="saving" @click="save">Save</v-btn>
+          </div>
         </v-card>
 
         <v-card v-if="!serbiaMode" border elevation="0" class="pa-5">
@@ -222,9 +232,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSettingsStore } from '../../stores/settings'
+import { usePromotionsStore } from '../../stores/promotions'
 import { drMaxProducts } from '../../mock/seed.js'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
@@ -235,6 +246,9 @@ const route = useRoute()
 const uxTestMode = computed(() => route.path.startsWith('/uxtest') || route.path.startsWith('/serbia'))
 const serbiaMode = computed(() => route.path.startsWith('/serbia'))
 const store = useSettingsStore()
+const promotionsStore = usePromotionsStore()
+const ruleLinkBase = computed(() => ['/serbia', '/uxtest'].find(b => route.path.startsWith(b)) ?? '')
+onMounted(() => promotionsStore.fetchAll())
 
 const toItems = list => list.map(v => ({ value: v, title: v }))
 const categoryItems = toItems(TYPE_OPTIONS.categories ?? [])
@@ -261,6 +275,13 @@ const breadcrumbs = [
   { title: 'Settings', disabled: true },
   { title: 'General', disabled: true },
 ]
+
+function onExcludedSkusApplied(skus) {
+  form.excludedSkus = skus
+  if (!serbiaMode.value) return
+  store.save({ excludedSkus: skus })
+  savedSnack.value = true
+}
 
 async function save() {
   saving.value = true

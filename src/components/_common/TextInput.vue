@@ -14,7 +14,11 @@
       :append-inner-icon="type === 'password' ? (showPassword ? 'mdi-eye-off' : 'mdi-eye') : appendIcon"
       @update:model-value="$emit('update:modelValue', $event)"
       @click:append-inner="type === 'password' && (showPassword = !showPassword)"
-    />
+    >
+      <template v-if="$slots.append" #append>
+        <slot name="append" />
+      </template>
+    </v-text-field>
   </div>
 </template>
 

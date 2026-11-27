@@ -12,12 +12,36 @@
       <template v-for="sentence in sentences" :key="sentence.key">
         <span :data-testid="`preview-${sentence.key}`">
           <template v-for="(part, i) in sentence.parts" :key="i">
-            <strong v-if="part.bold">{{ part.text }}</strong>
+            <router-link
+              v-if="part.to"
+              :to="part.to"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="d-inline-flex align-center ga-1 text-success text-decoration-none"
+              :data-testid="part.testid"
+            >
+              {{ part.text }}
+              <v-icon size="small">mdi-open-in-new</v-icon>
+            </router-link>
+            <strong v-else-if="part.bold">{{ part.text }}</strong>
             <template v-else>{{ part.text }}</template>
           </template>
         </span>{{ ' ' }}
       </template>
     </p>
+
+    <div v-if="storefrontLines.length" class="mt-3" data-testid="preview-storefront">
+      <div class="d-flex align-center ga-3 mb-1">
+        <span class="text-caption font-weight-bold text-medium-emphasis">STOREFRONT CONFIGURATION</span>
+        <a
+          href="#storefront-configuration"
+          class="text-success text-body-2"
+          data-testid="storefront-configuration-link"
+          @click.prevent="scrollToStorefrontConfiguration"
+        >Review</a>
+      </div>
+      <div v-for="line in storefrontLines" :key="line" class="text-body-2" data-testid="storefront-line">{{ line }}</div>
+    </div>
 
     <RuleCollisionAlert :draft="draft" :rules="rules" :exclude-id="excludeId" :base-path="basePath" />
   </v-card>
@@ -32,6 +56,9 @@ import {
   subtotalCondition,
 } from '../../utils/promotionCollisions'
 import RuleCollisionAlert from './RuleCollisionAlert.vue'
+import { useSettingsStore } from '../../stores/settings.js'
+import { storefrontConfigurationLines, scrollToStorefrontConfiguration } from '../../utils/storefrontConfiguration.js'
+import { useTagsStore } from '../../stores/tags.js'
 
 const props = defineProps({
   draft: { type: Object, required: true },
@@ -39,6 +66,21 @@ const props = defineProps({
   excludeId: { type: String, default: undefined },
   basePath: { type: String, default: '' },
 })
+
+const settingsStore = useSettingsStore()
+const tagsStore = useTagsStore()
+
+const storefrontLines = computed(() => {
+  const labelNames = (props.draft.tags ?? []).map((id) => tagsStore.items.find((tag) => tag.id === id)?.name).filter(Boolean)
+  return storefrontConfigurationLines(props.draft, labelNames)
+})
+
+function skusOf(conditions = []) {
+  return conditions.flatMap(c => (c.type === 'group' ? skusOf(c.conditions) : c.field === 'skus' ? (c.values ?? []) : []))
+}
+
+const ruleSkus = computed(() => [...new Set(skusOf(props.draft.conditions))])
+const excludedCount = computed(() => settingsStore.excludedSkus.length)
 
 const formatDate = (value) =>
   value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value)) : ''
@@ -52,7 +94,6 @@ const sentences = computed(() => {
   const list = []
   const from = formatDate(props.draft.startDate)
   const to = formatDate(props.draft.endDate)
-
   if (name.value && discountText.value) {
     list.push({
       key: 'rule',
@@ -61,7 +102,7 @@ const sentences = computed(() => {
         { text: name.value, bold: true },
         { text: ' gives ' },
         { text: discountText.value, bold: true },
-        { text: ' off the cart total.' },
+        { text: ruleSkus.value.length ? ' off the items with the listed SKUs.' : ' off the cart total.' },
       ],
     })
   } else if (name.value) {
@@ -73,6 +114,33 @@ const sentences = computed(() => {
     })
   }
 
+  if (props.draft.type === 'multi_buy' && props.draft.multiBuyQty && props.draft.multiFreeQty) {
+    const repeats = props.draft.multiMaxSteps ? `up to ${props.draft.multiMaxSteps} time(s)` : 'unlimited times'
+    list.push({
+      key: 'multibuy',
+      parts: [
+        { text: name.value ? 'Rule ' : '' },
+        { text: name.value ?? '', bold: true },
+        { text: name.value ? ': buy ' : 'Buy ' },
+        { text: String(props.draft.multiBuyQty), bold: true },
+        { text: ', get ' },
+        { text: String(props.draft.multiFreeQty), bold: true },
+        { text: ` cheapest item(s) free, repeats ${repeats}.` },
+      ],
+    })
+  }
+
+  if (ruleSkus.value.length) {
+    list.push({
+      key: 'skus',
+      parts: [
+        { text: props.draft.type === 'multi_buy' ? 'Counts only items with SKUs ' : 'Applies to items with SKUs ' },
+        { text: ruleSkus.value.join(', '), bold: true },
+        { text: '.' },
+      ],
+    })
+  }
+
   if (conditionText.value) {
     list.push({
       key: 'condition',
@@ -80,6 +148,21 @@ const sentences = computed(() => {
         { text: 'Applies to carts with a subtotal ' },
         { text: conditionText.value, bold: true },
         { text: '.' },
+      ],
+    })
+  }
+
+  if (excludedCount.value && list.length) {
+    list.push({
+      key: 'not-valid-excluded',
+      parts: [
+        { text: 'Not valid for excluded products (' },
+        {
+          text: `${excludedCount.value} SKU${excludedCount.value === 1 ? '' : 's'}`,
+          to: `${props.basePath}/settings/general`,
+          testid: 'excluded-list-link',
+        },
+        { text: ').' },
       ],
     })
   }

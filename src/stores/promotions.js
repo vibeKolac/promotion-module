@@ -14,6 +14,7 @@ const emptyDraft = () => ({
   promotionTitle: '',
   promotionText: '',
   promotionLegal: '',
+  cartName: '',
   stackingGroupId: 'sg-default', conditions: [], gifts: [],
   exclusive: false,
   processingOrder: null,

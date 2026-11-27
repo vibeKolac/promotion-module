@@ -342,17 +342,17 @@
           </div>
           <v-row dense class="mb-3">
             <v-col cols="6">
-              <NumberInput v-model.number="draft.multiBuyQty" label="Buy quantity *" help-text="Items customer must buy" />
+              <NumberInput v-model.number="draft.multiBuyQty" label="Buy quantity *" help-text="Items customer must buy" :error-messages="validationErrors.multiBuyQty ? [validationErrors.multiBuyQty] : []" />
             </v-col>
             <v-col cols="6">
-              <NumberInput v-model.number="draft.multiFreeQty" label="Free quantity *" help-text="Items given free" />
+              <NumberInput v-model.number="draft.multiFreeQty" label="Free quantity *" help-text="Items given free" :error-messages="validationErrors.multiFreeQty ? [validationErrors.multiFreeQty] : []" />
             </v-col>
           </v-row>
           <v-row dense class="mb-3">
             <v-col cols="6">
               <v-select
                 v-model="draft.multiSelectionMode"
-                :items="[{ value: 'CHEAPEST', title: 'Cheapest items free' }, { value: 'MOST_EXPENSIVE', title: 'Most expensive items free' }]"
+                :items="serbiaMode ? [{ value: 'CHEAPEST', title: 'Cheapest items free' }] : [{ value: 'CHEAPEST', title: 'Cheapest items free' }, { value: 'MOST_EXPENSIVE', title: 'Most expensive items free' }]"
                 item-value="value"
                 item-title="title"
                 label="Free item selection"
@@ -442,9 +442,17 @@
 
         <!-- Conditions -->
         <v-card border elevation="0" class="pa-6 mt-6">
+          <ExcludedSkusCartNotice
+            v-if="draft.scope === 'cart' && settingsStore.excludedSkus.length"
+            compact
+            :count="settingsStore.excludedSkus.length"
+            :settings-link="settingsLink"
+            class="mb-4"
+          />
           <ConditionsEditor
             v-model="draft.conditions"
             :scope="draft.scope"
+            :allow-groups="!serbiaMode"
             :title="serbiaMode ? 'Conditions' : 'Targeting conditions'"
             :help-text="serbiaMode ? 'Define the condition this rule applies to.' : 'Filter which products, customers, or cart state this rule applies to. All conditions in a group must match (AND). Groups are evaluated with OR between them.'"
             :show-preset="!serbiaMode"
@@ -452,6 +460,8 @@
           >
             <template #empty>No conditions set — this rule applies to all products.</template>
           </ConditionsEditor>
+
+          <div v-if="validationErrors.skuList" class="text-caption text-error mt-2">{{ validationErrors.skuList }}</div>
 
           <ReachEstimateBar v-if="!uxTestMode" :conditions="draft.conditions" :scope="draft.scope" class="mt-3" />
 
@@ -499,68 +509,127 @@
         </v-card>
 
         <!-- Description and Action Labels -->
-        <v-card border elevation="0" class="pa-6 mt-6">
-          <div class="text-body-1 font-weight-bold mb-4">{{ serbiaMode ? 'Description' : 'Description and Action Labels' }}</div>
-          <div class="text-caption font-weight-bold text-medium-emphasis mb-3">CUSTOMER-FACING DESCRIPTION</div>
-          <TextInput
-            v-model="draft.promotionTitle"
-            label="Promotion title"
-            help-text="Short headline shown to customers (e.g. '20% off Vichy')"
-            class="mb-3"
-          />
-          <v-textarea
-            v-model="draft.promotionText"
-            label="Promotion text"
-            variant="outlined"
-            density="compact"
-            rows="2"
-            auto-grow
-            hint="Main description displayed on the storefront"
-            persistent-hint
-            class="mb-3"
-          />
-          <v-textarea
-            v-model="draft.promotionLegal"
-            label="Promotion legal description"
-            variant="outlined"
-            density="compact"
-            rows="2"
-            auto-grow
-            hint="Terms and conditions, fine print"
-            persistent-hint
-            class="mb-6"
-          />
-          <template v-if="!serbiaMode">
-            <div class="text-caption font-weight-bold text-medium-emphasis mb-3">ACTION LABELS</div>
-            <v-autocomplete
-              :model-value="draft.tags"
-              :items="tagsStore.items"
-              :loading="tagsStore.loading || creatingTag"
-              item-title="name"
-              item-value="id"
-              multiple
-              chips
-              closable-chips
-              chip-color="grey-darken-1"
-              variant="outlined"
-              density="compact"
-              placeholder="Select existing or type a name to create new…"
-              hint="Select from existing labels or type a new name and pick 'Create' to add it"
-              persistent-hint
-              no-data-text="Type a name to create a new label"
-              v-model:search="newTagName"
-              @update:model-value="draft.tags = $event"
-            >
-              <template #prepend-item>
-                <v-list-item
-                  v-if="newTagName.trim() && !tagExists"
-                  prepend-icon="mdi-plus-circle-outline"
-                  :title="`Create '${newTagName.trim()}'`"
-                  color="primary"
-                  @click="createTag"
+        <v-card id="storefront-configuration" border elevation="0" class="storefront-configuration mt-6" :class="showStorefrontPreview ? 'pa-4 pa-sm-6' : 'pa-6'">
+          <div class="text-body-1 font-weight-bold mb-4">{{ showStorefrontPreview ? 'Storefront configuration' : 'Description and Action Labels' }}</div>
+          <template v-if="productPageVisible">
+          <div class="text-caption font-weight-bold text-medium-emphasis mb-3">{{ showStorefrontPreview ? 'PRODUCT DETAIL PAGE' : 'CUSTOMER-FACING DESCRIPTION' }}</div>
+          <v-row>
+            <v-col cols="12" :md="showStorefrontPreview ? 7 : 12">
+              <TextInput
+                v-model="draft.promotionTitle"
+                label="Promotion title"
+                :help-text="descriptionHints.title"
+                class="mb-3"
+              >
+                <template v-if="showStorefrontPreview" #append><FieldPlacementHint field="title" :show-app="!serbiaMode" /></template>
+              </TextInput>
+              <v-textarea
+                v-model="draft.promotionText"
+                label="Promotion text"
+                variant="outlined"
+                density="compact"
+                rows="2"
+                auto-grow
+                :hint="descriptionHints.text"
+                persistent-hint
+                class="mb-3"
+              >
+                <template v-if="showStorefrontPreview" #append><FieldPlacementHint field="text" :show-app="!serbiaMode" /></template>
+              </v-textarea>
+              <v-textarea
+                v-model="draft.promotionLegal"
+                label="Promotion legal description"
+                variant="outlined"
+                density="compact"
+                rows="2"
+                auto-grow
+                :hint="descriptionHints.legal"
+                persistent-hint
+              >
+                <template v-if="showStorefrontPreview" #append><FieldPlacementHint field="legal" :show-app="!serbiaMode" /></template>
+              </v-textarea>
+              <div>
+                <div class="text-caption font-weight-bold text-medium-emphasis mb-3 mt-6">ACTION LABELS</div>
+                <v-autocomplete
+                  :model-value="draft.tags"
+                  :items="tagsStore.items"
+                  :loading="tagsStore.loading || creatingTag"
+                  item-title="name"
+                  item-value="id"
+                  multiple
+                  chips
+                  closable-chips
+                  chip-color="grey-darken-1"
+                  variant="outlined"
+                  density="compact"
+                  placeholder="Select existing or type a name to create new…"
+                  hint="Select from existing labels or type a new name and pick 'Create' to add it"
+                  persistent-hint
+                  no-data-text="Type a name to create a new label"
+                  v-model:search="newTagName"
+                  @update:model-value="draft.tags = $event"
+                >
+                  <template #prepend-item>
+                    <v-list-item
+                      v-if="newTagName.trim() && !tagExists"
+                      prepend-icon="mdi-plus-circle-outline"
+                      :title="`Create '${newTagName.trim()}'`"
+                      color="primary"
+                      @click="createTag"
+                    />
+                  </template>
+                  <template v-if="showStorefrontPreview" #append><FieldPlacementHint field="labels" :show-app="!serbiaMode" /></template>
+                </v-autocomplete>
+              </div>
+            </v-col>
+            <v-col v-if="showStorefrontPreview" cols="12" md="5">
+              <div class="preview-sticky-md">
+                <StorefrontPreview
+                  v-model:platform="previewPlatform"
+                  :title="draft.promotionTitle"
+                  :text="draft.promotionText"
+                  :legal="draft.promotionLegal"
+                  :labels="previewLabelNames"
+                  :show-app="appPreviewAvailable"
+                  :sample="serbiaMode ? 'serbia' : 'main'"
                 />
-              </template>
-            </v-autocomplete>
+              </div>
+            </v-col>
+          </v-row>
+
+          </template>
+          <div v-else data-testid="product-page-hidden-note">
+            <div class="text-caption font-weight-bold text-medium-emphasis mb-3" data-testid="product-page-hidden-headline">PRODUCT DETAIL PAGE AND ACTION LABELS</div>
+            <p class="text-body-2 mb-2" data-testid="product-page-hidden-text">{{ productPageHiddenNote }}</p>
+          </div>
+
+          <template v-if="showStorefrontPreview">
+            <v-divider class="my-4" />
+            <div class="text-caption font-weight-bold text-medium-emphasis mb-3">CART DISPLAY</div>
+            <v-row>
+              <v-col cols="12" md="7">
+                <TextInput
+                  v-model="draft.cartName"
+                  label="Promotion name in cart"
+                  :help-text="descriptionHints.cartName"
+                  data-testid="cart-name-input"
+                >
+                  <template #append><FieldPlacementHint field="cartName" :show-app="!serbiaMode" :rule-type="draft.type" /></template>
+                </TextInput>
+              </v-col>
+              <v-col cols="12" md="5">
+                <div class="preview-sticky-md">
+                  <CartPreview
+                    v-model:platform="previewPlatform"
+                    :name="draft.cartName"
+                    :fallback-name="draft.name"
+                    :rule-type="draft.type"
+                    :show-app="appPreviewAvailable"
+                    :sample="serbiaMode ? 'serbia' : 'main'"
+                  />
+                </div>
+              </v-col>
+            </v-row>
           </template>
         </v-card>
 
@@ -663,7 +732,7 @@
         </v-card>
 
         <!-- Coupon -->
-        <v-card border elevation="0" class="pa-5 mb-4">
+        <v-card v-if="!(serbiaMode && draft.type === 'multi_buy')" border elevation="0" class="pa-5 mb-4">
           <div class="d-flex align-center mb-1">
             <v-icon size="18" class="mr-2 card-section-icon">mdi-ticket-percent-outline</v-icon>
             <span class="text-body-1 font-weight-bold">Coupon</span>
@@ -778,6 +847,18 @@
                 </template>
               </template>
               <span v-else class="text-medium-emphasis">Start filling in the rule — a description will appear here as you configure it.</span>
+              <div v-if="storefrontLines.length" class="mt-3" data-testid="preview-storefront">
+                <div class="d-flex align-center ga-3 mb-1">
+                  <span class="font-weight-bold text-medium-emphasis">STOREFRONT CONFIGURATION</span>
+                  <a
+                    href="#storefront-configuration"
+                    class="text-success"
+                    data-testid="storefront-configuration-link"
+                    @click.prevent="scrollToStorefrontConfiguration"
+                  >Review</a>
+                </div>
+                <div v-for="line in storefrontLines" :key="line" data-testid="storefront-line">{{ line }}</div>
+              </div>
             </v-alert>
             <RuleCollisionAlert :draft="draft" :rules="collisionRules" :exclude-id="route.params.id" :base-path="basePath" />
           </v-card>
@@ -878,13 +959,17 @@
       Template "{{ templateLabel }}" created successfully.
     </v-snackbar>
 
-    <ConfirmModal ref="fixedAmountConfirm" confirm-text="Switch and remove conditions" confirm-color="warning">
-      <template #header>Switch to fixed amount?</template>
-      <template #body="{ item }">
+    <DialogCard v-model="fixedAmountConfirmOpen" max-width="400" @update:model-value="v => { if (!v) resolveFixedAmountConfirm(false) }">
+      <template #title>Switch to fixed amount?</template>
+      <p class="text-body-2 text-medium-emphasis">
         Fixed amount discounts currently support only the Subtotal condition. These conditions will be removed:
-        <strong>{{ item?.labels.join(', ') }}</strong>.
+        {{ fixedAmountLabels.join(', ') }}.
+      </p>
+      <template #actions>
+        <v-btn variant="text" @click="resolveFixedAmountConfirm(false)">Cancel</v-btn>
+        <v-btn color="success" @click="resolveFixedAmountConfirm(true)">Confirm</v-btn>
       </template>
-    </ConfirmModal>
+    </DialogCard>
 
     <!-- Leave section dialog -->
     <LeaveDialog
@@ -949,7 +1034,6 @@ import { useDisplay } from 'vuetify'
 import { useNavigationGuard } from '../../composables/useNavigationGuard'
 import { useMaxik } from '../../composables/useMaxik'
 import LeaveDialog from '../_common/LeaveDialog.vue'
-import ConfirmModal from '../_common/ConfirmModal.vue'
 import { FIXED_AMOUNT_CONDITION_TYPES, FIELD_LABELS, findDisallowedConditions, stripDisallowedConditions } from '../../utils/conditionTypes'
 import { usePromotionsStore } from '../../stores/promotions'
 import { useStackingGroupsStore } from '../../stores/stackingGroups'
@@ -958,12 +1042,17 @@ import { validateConditions } from '../../utils/conditionValidator'
 import { serbiaConditionOverrides } from '../../mock/seed'
 import { detectGiftConflicts } from '../../utils/giftConflictDetector'
 import ConditionsEditor from './ConditionsEditor.vue'
+import ExcludedSkusCartNotice from './ExcludedSkusCartNotice.vue'
 import { v4 as uuid } from 'uuid'
 import ReachEstimateBar from './ReachEstimateBar.vue'
 import StepDiscountEditor from './StepDiscountEditor.vue'
 import GiftItemsSection from './GiftItemsSection.vue'
 import ConflictWarningBanner from './ConflictWarningBanner.vue'
 import RuleLivePreview from './RuleLivePreview.vue'
+import StorefrontPreview from './StorefrontPreview.vue'
+import CartPreview from './CartPreview.vue'
+import { hasProductCondition, hasProductPageValues, storefrontConfigurationLines, scrollToStorefrontConfiguration } from '../../utils/storefrontConfiguration'
+import FieldPlacementHint from './FieldPlacementHint.vue'
 import RuleCollisionAlert from './RuleCollisionAlert.vue'
 import { withConditionOverrides } from '../../utils/promotionCollisions'
 import StackingGroupSelect from './StackingGroupSelect.vue'
@@ -986,6 +1075,43 @@ const route = useRoute()
 const router = useRouter()
 const uxTestMode = computed(() => route.path.startsWith('/uxtest') || route.path.startsWith('/serbia'))
 const serbiaMode = computed(() => route.path.startsWith('/serbia'))
+const showStorefrontPreview = computed(() => !route.path.startsWith('/uxtest'))
+const previewPlatform = ref('web')
+const productPageVisible = computed(() => !showStorefrontPreview.value || hasProductCondition(draft.conditions))
+const productPageHiddenNote = computed(() => {
+  const condition = serbiaMode.value ? 'a SKU condition' : 'a SKU, brand, category or product line condition'
+  const kept = hasProductPageValues(draft) ? ' The texts and labels you entered are kept and come back with the condition.' : ''
+  return `The product detail page texts and action labels appear here once ${condition} is applied.${kept}`
+})
+const appPreviewAvailable = computed(
+  () => !serbiaMode.value && ['web', 'mobile_app'].every(channel => draft.channels?.includes(channel)),
+)
+const descriptionHints = computed(() => {
+  if (!showStorefrontPreview.value) {
+    return {
+      title: "Short headline shown to customers (e.g. '20% off Vichy')",
+      text: 'Main description displayed on the storefront',
+      legal: 'Terms and conditions, fine print',
+      cartName: '',
+    }
+  }
+  const inApp = serbiaMode.value ? '' : ' and in the app'
+  return {
+    title: `Headline of the offer on the product page${inApp} (e.g. '20% off Vichy')`,
+    text: serbiaMode.value ? 'Main description under the headline' : 'Main description under the headline; cut to one line in the app',
+    legal: 'Terms and conditions, fine print; opens from the Details link',
+    cartName: 'Name shown in the cart. If empty, the promotion name from the top of the rule is used.',
+  }
+})
+const settingsLink = computed(() => `${['/serbia', '/uxtest'].find(b => route.path.startsWith(b)) ?? ''}/settings/general`)
+
+function skusInConditions(conditions, out = []) {
+  for (const c of conditions ?? []) {
+    if (c.type === 'group') skusInConditions(c.conditions, out)
+    else if (c.field === 'skus') out.push(...(c.values ?? []))
+  }
+  return out
+}
 const basePath = computed(() => route.path.startsWith('/uxtest') ? '/uxtest' : route.path.startsWith('/serbia') ? '/serbia' : '')
 const store = usePromotionsStore()
 const collisionRules = computed(() =>
@@ -997,6 +1123,10 @@ const templatesStore = useTemplatesStore()
 const erpEntriesStore = useErpEntriesStore()
 const internalTagsStore = useInternalTagsStore()
 const tagsStore = useTagsStore()
+const previewLabelNames = computed(() =>
+  (draft.tags ?? []).map(id => tagsStore.items.find(tag => tag.id === id)?.name).filter(Boolean),
+)
+const storefrontLines = computed(() => (showStorefrontPreview.value ? storefrontConfigurationLines(draft, previewLabelNames.value) : []))
 
 const newInternalTagName = ref('')
 const creatingInternalTag = ref(false)
@@ -1216,17 +1346,32 @@ function validatePause() {
   return errors
 }
 
-const fixedAmountConfirm = ref(null)
+const fixedAmountConfirmOpen = ref(false)
+const fixedAmountLabels = ref([])
+let fixedAmountResolve = null
 
-const conditionAllowedTypes = computed(() =>
-  draft.type === 'discount' && draft.amountType === 'FIXED' ? FIXED_AMOUNT_CONDITION_TYPES : null
-)
+function askFixedAmountConfirm(labels) {
+  fixedAmountLabels.value = labels
+  fixedAmountConfirmOpen.value = true
+  return new Promise(resolve => { fixedAmountResolve = resolve })
+}
+
+function resolveFixedAmountConfirm(result) {
+  fixedAmountConfirmOpen.value = false
+  fixedAmountResolve?.(result)
+  fixedAmountResolve = null
+}
+
+const conditionAllowedTypes = computed(() => {
+  if (serbiaMode.value) return draft.type === 'multi_buy' ? ['skus'] : ['subtotal', 'skus']
+  return draft.type === 'discount' && draft.amountType === 'FIXED' ? FIXED_AMOUNT_CONDITION_TYPES : null
+})
 
 async function confirmFixedAmountSwitch() {
   const disallowed = findDisallowedConditions(draft.conditions, FIXED_AMOUNT_CONDITION_TYPES)
   if (!disallowed.length) return true
   const labels = [...new Set(disallowed)].map(f => FIELD_LABELS[f] ?? f)
-  if (!(await fixedAmountConfirm.value.open({ labels }))) return false
+  if (!(await askFixedAmountConfirm(labels))) return false
   draft.conditions = stripDisallowedConditions(draft.conditions, FIXED_AMOUNT_CONDITION_TYPES)
   return true
 }
@@ -1241,9 +1386,14 @@ async function onRuleTypeChange(value) {
   draft.type = value
 }
 
-watch(() => draft.type, (type) => {
+watch(() => draft.type, (type, previous) => {
   if (type === 'multi_buy') draft.scope = 'item'
   if (type !== 'discount') draft.maxUsagePerCustomer = null
+  if (serbiaMode.value && previous && type !== previous) {
+    draft.conditions = type === 'multi_buy' ? [{ id: uuid(), field: 'skus', mode: 'include', values: [] }] : []
+    draft.scope = type === 'multi_buy' ? 'item' : 'cart'
+    if (type === 'multi_buy') draft.multiSelectionMode = 'CHEAPEST'
+  }
 })
 
 watch(() => draft.startDate, () => {
@@ -1311,7 +1461,7 @@ const ALL_RULE_TYPE_ITEMS = [
 ]
 const ruleTypeItems = computed(() =>
   serbiaMode.value
-    ? ALL_RULE_TYPE_ITEMS.filter(t => t.value === 'discount' || t.value === draft.type)
+    ? ALL_RULE_TYPE_ITEMS.filter(t => t.value === 'discount' || t.value === 'multi_buy' || t.value === draft.type)
     : ALL_RULE_TYPE_ITEMS
 )
 
@@ -1774,7 +1924,15 @@ function validate(targetStatus) {
   if (!draft.name?.trim()) errors.name = 'Rule name is required'
   if (!serbiaMode.value && !draft.channels?.length) errors.channels = 'At least one channel must be selected'
   if (draft.type === 'discount' && !draft.value) errors.value = 'Discount value is required'
-  if (serbiaMode.value) {
+  if (serbiaMode.value && draft.type === 'multi_buy' && targetStatus !== 'draft') {
+    const buy = Number(draft.multiBuyQty)
+    const free = Number(draft.multiFreeQty)
+    if (!Number.isInteger(buy) || buy <= 0) errors.multiBuyQty = 'Enter the buy quantity to activate this rule.'
+    if (!Number.isInteger(free) || free <= 0) errors.multiFreeQty = 'Enter the free quantity to activate this rule.'
+    else if (Number.isInteger(buy) && buy > 0 && free >= buy) errors.multiFreeQty = 'Free quantity must be less than buy quantity.'
+    if (!skusInConditions(draft.conditions).length) errors.skuList = 'Enter at least one SKU to activate this Multi-buy rule.'
+  }
+  if (serbiaMode.value && draft.type !== 'multi_buy') {
     const couponCode = draft.couponId?.trim()
     if (!couponCode) {
       errors.couponId = 'Coupon code is required'
@@ -1785,6 +1943,9 @@ function validate(targetStatus) {
       errors.couponId = 'This coupon code is already used by another active or scheduled promotion rule'
     }
   }
+  const excludedSet = new Set(settingsStore.excludedSkus)
+  const excludedUsed = [...new Set(skusInConditions(draft.conditions).filter(s => excludedSet.has(s)))]
+  if (excludedUsed.length) errors.excludedSkus = `Excluded SKUs cannot be saved in a condition: ${excludedUsed.join(', ')}`
   validationErrors.value = errors
   const pErrors = validatePause()
   pauseErrors.value = pErrors
@@ -1957,6 +2118,10 @@ defineExpose({ store })
 <style scoped>
 .form-container {
   padding-bottom: 120px !important;
+}
+
+.storefront-configuration {
+  scroll-margin-top: 72px;
 }
 
 .preview-sticky {

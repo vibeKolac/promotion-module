@@ -48,11 +48,20 @@
         </v-list-item>
       </template>
       <template #selection="{ item }">
-        <v-chip size="small" label class="mr-1">
-          {{ typeof item.raw === 'object' ? item.raw.sku : item.raw }}
+        <v-chip
+          size="small"
+          label
+          class="mr-1"
+          :color="excludedSkuSet.has(chipSku(item)) ? 'error' : undefined"
+          :variant="excludedSkuSet.has(chipSku(item)) ? 'tonal' : 'flat'"
+        >
+          {{ chipSku(item) }}
         </v-chip>
       </template>
     </v-combobox>
+    <div v-if="typedExcluded" class="text-caption text-error mt-1">
+      SKU {{ typedExcluded }} is globally excluded from promotions. It can be entered, but the rule cannot be saved with it.
+    </div>
   </div>
 </template>
 
@@ -71,6 +80,15 @@ const excludedSkuSet = computed(() => new Set(settingsStore.excludedSkus))
 
 const comboRef = ref(null)
 const searchText = ref('')
+
+const typedExcluded = computed(() => {
+  const typed = searchText.value?.trim()
+  return typed && excludedSkuSet.value.has(typed) ? typed : null
+})
+
+function chipSku(item) {
+  return typeof item.raw === 'object' ? item.raw.sku : item.raw
+}
 
 function skuFilter(value, query, item) {
   const q = query.toLowerCase()

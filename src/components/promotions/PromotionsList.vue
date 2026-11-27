@@ -30,7 +30,7 @@
       </template>
     </ContentHeader>
 
-    <div class="d-flex align-center flex-wrap search-row">
+    <div v-if="!serbiaMode" class="d-flex align-center flex-wrap search-row">
       <div class="list-search">
         <TextInput
           v-model="search"
@@ -78,7 +78,7 @@
     </div>
 
     <v-expand-transition>
-      <div v-if="filtersOpen" class="mb-6">
+      <div v-if="filtersOpen && !serbiaMode" class="mb-6">
         <PromotionFilterBuilder
           v-model="conditions"
           :fields="filterFields"
@@ -89,7 +89,7 @@
 
     <v-card border elevation="0" class="list-card pa-4 pa-sm-6">
       <v-tabs v-model="activeTab" color="primary" density="comfortable" hide-slider class="status-tabs mb-4">
-        <v-tab value="all">All</v-tab>
+        <v-tab v-if="!serbiaMode" value="all">All</v-tab>
         <v-tab value="active">Active <v-chip size="x-small" class="ml-2 tab-count">{{ activeItems.length }}</v-chip></v-tab>
         <v-tab v-if="!serbiaMode" value="paused">Paused <v-chip size="x-small" class="ml-2 tab-count">{{ pausedItems.length }}</v-chip></v-tab>
         <v-tab value="draft">Draft <v-chip size="x-small" class="ml-2 tab-count">{{ draftItems.length }}</v-chip></v-tab>
@@ -659,7 +659,7 @@ const search = ref('')
 const VALID_TABS = ['all', 'active', 'paused', 'draft', 'ended', 'archived']
 const activeTab = ref(
   VALID_TABS.includes(route.query.tab) &&
-  !(route.path.startsWith('/serbia') && route.query.tab === 'paused') &&
+  !(route.path.startsWith('/serbia') && ['paused', 'all'].includes(route.query.tab)) &&
   !(uxTestMode.value && route.query.tab === 'archived')
     ? route.query.tab
     : 'active'

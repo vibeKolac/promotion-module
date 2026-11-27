@@ -20,6 +20,8 @@
         </v-card-title>
 
         <v-card-text class="pt-2">
+          <ExcludedSkusCartNotice v-if="bulk" class="mb-4" />
+
           <div v-if="!mvp" class="d-flex flex-wrap align-center ga-3 mb-4">
             <v-text-field
               v-model="search"
@@ -92,6 +94,48 @@
               </v-alert>
             </div>
           </v-expand-transition>
+
+          <v-alert
+            v-if="refused.length"
+            type="error"
+            variant="tonal"
+            density="compact"
+            closable
+            class="mb-3"
+            @click:close="refused = []"
+          >
+            <div class="font-weight-medium mb-1">
+              {{ refused.length }} SKU{{ refused.length === 1 ? '' : 's' }} not excluded: used by active or scheduled rules
+            </div>
+            <div v-for="r in refused" :key="r.sku" class="text-body-2 mb-1">
+              <strong>{{ r.sku }}</strong> is used in
+              <template v-for="(rule, i) in r.rules" :key="rule.id">
+                <a :href="ruleHref(rule.id)" target="_blank" rel="noopener" class="section-link">{{ rule.name }}</a>
+                <v-chip size="x-small" label variant="tonal" class="ml-1">{{ rule.status }}</v-chip><span v-if="i < r.rules.length - 1">, </span>
+              </template>
+            </div>
+            <div class="text-caption mt-1">End or edit these rules first, then exclude the SKUs again. The other SKUs were added to the list; press Apply to save it.</div>
+          </v-alert>
+          <v-alert
+            v-if="warnings.length"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            closable
+            class="mb-3"
+            @click:close="warnings = []"
+          >
+            <div class="font-weight-medium mb-1">
+              {{ warnings.length }} excluded SKU{{ warnings.length === 1 ? ' is' : 's are' }} used in draft rules
+            </div>
+            <div v-for="w in warnings" :key="w.sku" class="text-body-2 mb-1">
+              <strong>{{ w.sku }}</strong> in
+              <template v-for="(rule, i) in w.rules" :key="rule.id">
+                <a :href="ruleHref(rule.id)" target="_blank" rel="noopener" class="section-link">{{ rule.name }}</a><span v-if="i < w.rules.length - 1">, </span>
+              </template>
+            </div>
+            <div class="text-caption mt-1">These drafts cannot be saved again until the SKU is removed from them.</div>
+          </v-alert>
 
           <div v-if="selected.length" class="d-flex flex-wrap align-center ga-2 mb-2 pa-2 bg-grey-lighten-4 rounded">
             <v-btn v-if="!mvp" size="large" class="bulk-btn" color="success" :block="mobile" @click="applySelected(true)">Exclude selected</v-btn>
@@ -174,7 +218,9 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useDisplay } from 'vuetify'
+import { useRouter } from 'vue-router'
 import ConfirmModal from '../_common/ConfirmModal.vue'
+import ExcludedSkusCartNotice from '../promotions/ExcludedSkusCartNotice.vue'
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
@@ -183,10 +229,13 @@ const props = defineProps({
   noun: { type: String, required: true },
   bulk: { type: Boolean, default: false },
   mvp: { type: Boolean, default: false },
+  rules: { type: Array, default: () => [] },
+  ruleLinkBase: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue'])
 
 const { mobile } = useDisplay()
+const router = useRouter()
 const dialog = ref(false)
 const search = ref('')
 const statusFilter = ref(props.mvp ? 'excluded' : 'all')
@@ -226,13 +275,66 @@ function openDialog() {
   pasteOpen.value = props.mvp
   pasteText.value = ''
   pasteResult.value = ''
+  refused.value = []
+  warnings.value = []
   dialog.value = true
+}
+
+const BLOCKING_STATUSES = new Set(['active', 'scheduled', 'paused'])
+
+function collectSkus(conditions, out = []) {
+  for (const c of conditions ?? []) {
+    if (c.type === 'group') collectSkus(c.conditions, out)
+    else if (c.field === 'skus') out.push(...(c.values ?? []))
+  }
+  return out
+}
+
+const skuUsage = computed(() => {
+  const usage = new Map()
+  props.rules.forEach(rule => {
+    const kind = BLOCKING_STATUSES.has(rule.status) ? 'blocking' : rule.status === 'draft' ? 'warning' : null
+    if (!kind) return
+    new Set(collectSkus(rule.conditions)).forEach(sku => {
+      const entry = usage.get(sku) ?? { blocking: [], warning: [] }
+      entry[kind].push({ id: rule.id, name: rule.name, status: rule.status })
+      usage.set(sku, entry)
+    })
+  })
+  return usage
+})
+
+const refused = ref([])
+const warnings = ref([])
+
+function ruleHref(id) {
+  return router.resolve(`${props.ruleLinkBase}/promotions/${id}/edit`).href
 }
 
 function setExcluded(values, exclude) {
   const next = new Set(draft.value)
-  values.forEach(v => (exclude ? next.add(v) : next.delete(v)))
+  if (!exclude) {
+    values.forEach(v => next.delete(v))
+    draft.value = next
+    return values
+  }
+  const accepted = []
+  const newRefused = []
+  const newWarnings = []
+  values.forEach(v => {
+    const usage = skuUsage.value.get(v)
+    if (usage?.blocking.length) {
+      newRefused.push({ sku: v, rules: usage.blocking })
+      return
+    }
+    if (usage?.warning.length) newWarnings.push({ sku: v, rules: usage.warning })
+    next.add(v)
+    accepted.push(v)
+  })
+  refused.value = newRefused
+  warnings.value = newWarnings
   draft.value = next
+  return accepted
 }
 
 function applySelected(exclude) {
@@ -299,8 +401,10 @@ function dropFromPaste(values) {
 function applyPaste(exclude) {
   const { fresh, alreadyExcluded } = pasteCheck.value
   const values = exclude ? fresh : alreadyExcluded.map(t => (props.mvp ? t : itemLookup.value.get(t.toLowerCase())))
-  setExcluded(values, exclude)
-  pasteResult.value = `${values.length} SKU${values.length === 1 ? '' : 's'} ${exclude ? 'excluded' : 'removed from the exclusion list'}.`
+  const done = setExcluded(values, exclude)
+  pasteResult.value = done.length
+    ? `${done.length} SKU${done.length === 1 ? '' : 's'} ${exclude ? 'excluded' : 'removed from the exclusion list'}.`
+    : ''
   pasteText.value = ''
 }
 
@@ -325,6 +429,7 @@ async function apply() {
     pasteChoice.value = null
     if (!(await pendingRef.value.open())) return
     applyPaste(pasteChoice.value === 'exclude')
+    if (refused.value.length) return
   }
   emit('update:modelValue', props.mvp ? [...draft.value] : props.items.filter(i => draft.value.has(i.value)).map(i => i.value))
   dialog.value = false

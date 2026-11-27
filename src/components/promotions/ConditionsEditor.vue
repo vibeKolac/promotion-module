@@ -12,12 +12,12 @@
           <v-chip size="x-small" color="warning" variant="tonal" label class="ml-2">Exploring</v-chip>
         </v-btn>
       </div>
-      <div v-if="!serbiaMode" class="text-body-2 text-medium-emphasis mb-4">
-        Add conditions or groups. Click the chips between rows to switch between AND and OR.
+      <div v-if="!serbiaMode || multiRow" class="text-body-2 text-medium-emphasis mb-4">
+        {{ multiRow ? 'Add conditions. Click the chips between rows to switch between AND and OR.' : 'Add conditions or groups. Click the chips between rows to switch between AND and OR.' }}
       </div>
     </template>
 
-    <div v-if="!serbiaMode && showCombine && modelValue.length > 1" class="d-flex align-center justify-end mb-6" style="gap: 12px">
+<div v-if="(!serbiaMode || multiRow) && showCombine && modelValue.length > 1"class="d-flex align-center justify-end mb-6" style="gap: 12px">
       <span class="text-body-1 text-medium-emphasis">Combine with</span>
       <v-btn-toggle
         :model-value="currentGroupOp()"
@@ -59,7 +59,7 @@
           <div class="condition-cols" :class="{ 'condition-cols--empty': !cond.field }">
             <v-autocomplete
               :model-value="cond.field"
-              :items="typeSelectItems"
+              :items="typeItemsFor(cond)"
               label="Condition Type"
               variant="outlined"
               density="comfortable"
@@ -86,6 +86,11 @@
                 hide-details
                 type="number"
                 :suffix="getValueSuffix(cond)"
+                @update:model-value="onValueChange(idx, $event)"
+              />
+              <SkuListInput
+                v-else-if="serbiaMode && isSkuField(cond)"
+                :model-value="cond.values ?? []"
                 @update:model-value="onValueChange(idx, $event)"
               />
               <SkuValuePicker
@@ -141,10 +146,10 @@
     >
       <div class="d-flex align-center justify-space-between" style="gap: 8px">
         <span>
-          <strong>{{ skuConditionWarnings.notAllowed.length }} not allowed (globally excluded):</strong>
+          <strong>{{ skuConditionWarnings.notAllowed.length }} not allowed (globally excluded). The rule cannot be saved with these SKUs:</strong>
           {{ skuConditionWarnings.notAllowed.join(', ') }}
         </span>
-        <v-btn size="x-small" variant="tonal" color="error" @click="removeSkusFromConditions(skuConditionWarnings.notAllowed)">Remove</v-btn>
+        <v-btn size="x-small" variant="text" color="black" @click="removeSkusFromConditions(skuConditionWarnings.notAllowed)">Remove</v-btn>
       </div>
     </v-alert>
     <v-alert
@@ -179,8 +184,8 @@
     </v-alert>
 
     <!-- Actions -->
-    <div v-if="!serbiaMode" class="condition-actions">
-      <v-btn prepend-icon="mdi-plus" variant="outlined" @click="addConditionInline">
+    <div v-if="!serbiaMode || multiRow" class="condition-actions">
+      <v-btn prepend-icon="mdi-plus" variant="outlined" :disabled="serbiaMode && !unusedSerbiaTypes.length" @click="addConditionInline">
         {{ allowGroups ? 'Add' : 'Add condition' }}
       </v-btn>
       <v-btn v-if="allowGroups" prepend-icon="mdi-table-plus" variant="outlined" @click="openAddGroup">
@@ -206,6 +211,7 @@ import ConditionGroupRow from './ConditionGroupRow.vue'
 import ConditionCsvImportDialog from './ConditionCsvImportDialog.vue'
 import ConditionPresetPickerDialog from './ConditionPresetPickerDialog.vue'
 import SkuValuePicker from './SkuValuePicker.vue'
+import SkuListInput from './SkuListInput.vue'
 import ConditionValuePicker from './ConditionValuePicker.vue'
 import { downloadConditionsTemplate } from '../../utils/csvRuleImportExport'
 import { validateSkus } from '../../utils/skuValidation'
@@ -238,7 +244,17 @@ const combineOp = ref('AND')
 const csvImportOpen = ref(false)
 const presetPickerOpen = ref(false)
 
-// Serbia has no add/remove UI — keep exactly one condition row present at all times
+// Serbia keeps at least one condition row present; Discount (several allowed types) can add more rows
+const multiRow = computed(() => serbiaMode.value && (props.allowedTypes?.length ?? 1) > 1)
+
+const usedSerbiaTypes = computed(() => new Set(props.modelValue.map(c => c.field).filter(Boolean)))
+const unusedSerbiaTypes = computed(() => (props.allowedTypes ?? ['subtotal']).filter(t => !usedSerbiaTypes.value.has(t)))
+
+function typeItemsFor(cond) {
+  if (!serbiaMode.value) return typeSelectItems.value
+  return typeSelectItems.value.filter(i => i.value === cond.field || !usedSerbiaTypes.value.has(i.value))
+}
+
 watch(() => props.modelValue.length, (len) => {
   if (serbiaMode.value && len === 0) addConditionInline()
 }, { immediate: true })
@@ -246,11 +262,10 @@ watch(() => props.modelValue.length, (len) => {
 // ── Type helpers ──────────────────────────────────────────────────────────────
 const typeSelectItems = computed(() => {
   if (serbiaMode.value) {
-    const thresholdGroup = CONDITION_GROUPS.find(g => g.label === 'Threshold')
-    return [
-      { type: 'subheader', title: thresholdGroup.label },
-      { title: 'Subtotal', value: 'subtotal' },
-    ]
+    return (props.allowedTypes ?? ['subtotal'])
+      .map(v => CONDITION_TYPES.find(t => t.value === v))
+      .filter(Boolean)
+      .map(t => ({ title: t.title, value: t.value }))
   }
   const isAllowed = v => !props.allowedTypes || props.allowedTypes.includes(v)
   const recent = recentTypeValues.value
@@ -294,6 +309,7 @@ function getUiOperator(cond) {
 function getOperatorItems(cond) {
   const typeDef = cond.field ? getTypeDef(cond.field) : null
   if (!typeDef) return []
+  if (serbiaMode.value && cond.field === 'skus') return [{ title: 'include', value: 'is' }]
   if (typeDef.boolean) return [
     { title: 'is true',  value: 'is_true'  },
     { title: 'is false', value: 'is_false' },
@@ -322,7 +338,7 @@ const skuConditionWarnings = computed(() => {
     .filter(c => c.field === 'skus')
     .flatMap(c => c.values ?? [])
   if (!skus.length) return { outOfStock: [], notFound: [], notAllowed: [] }
-  const { outOfStock, notFound } = validateSkus(skus)
+  const { outOfStock, notFound } = serbiaMode.value ? { outOfStock: [], notFound: [] } : validateSkus(skus)
   const excludedSet = new Set(settingsStore.excludedSkus)
   const notAllowed = skus.filter(s => excludedSet.has(s))
   return { outOfStock, notFound, notAllowed }
@@ -359,12 +375,13 @@ function withDefaultOp(conditions, isFirst) {
 // ── Add / remove ──────────────────────────────────────────────────────────────
 function addConditionInline() {
   const isFirst = props.modelValue.length === 0
+  const field = serbiaMode.value ? (unusedSerbiaTypes.value[0] ?? null) : null
   emit_([...props.modelValue, {
     id: uuid(),
-    field: null,
+    field,
     mode: 'include',
     values: [],
-    operator: undefined,
+    operator: field && getTypeDef(field)?.quantifiable ? '>=' : undefined,
     logicalOp: isFirst ? undefined : currentGroupOp(),
   }])
 }
