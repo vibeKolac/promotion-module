@@ -369,3 +369,23 @@ export const templates = [
     defaultConditions: [{ field: 'brands', mode: 'include', values: [] }],
   },
 ]
+
+const endedTemplate = promotions.find(p => p.id === 'promo-7')
+promotions.push(
+  {
+    ...structuredClone(endedTemplate), id: 'promo-ended-old', name: 'Black Friday 2025 — Skincare',
+    startDate: '2025-11-20', endDate: '2025-11-30', couponId: 'BF25SKIN',
+    createdAt: '2025-11-10T09:00:00Z', updatedAt: '2025-11-30T23:59:00Z',
+  },
+  {
+    ...structuredClone(endedTemplate), id: 'promo-ended-recent', name: 'Christmas Gifts 2025',
+    startDate: '2025-12-10', endDate: '2025-12-24', couponId: 'XMAS25',
+    createdAt: '2025-12-01T09:00:00Z', updatedAt: '2025-12-24T23:59:00Z',
+  },
+  {
+    ...structuredClone(endedTemplate), id: 'promo-archived-manual', name: 'Spring Clearance 2026',
+    status: 'archived', startDate: '2026-03-01', endDate: '2026-03-15', couponId: 'SPRING26',
+    archivedAt: '2026-11-02T10:15:00Z', archivedBy: 'Anna K.',
+    createdAt: '2026-02-20T09:00:00Z', updatedAt: '2026-11-02T10:15:00Z',
+  },
+)

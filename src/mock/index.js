@@ -20,12 +20,25 @@ const db = {
 
 function now() { return new Date().toISOString() }
 
+function archiveExpired() {
+  const limit = new Date()
+  limit.setFullYear(limit.getFullYear() - 1)
+  for (const p of db.promotions) {
+    if (p.status === 'ended' && p.endDate && new Date(p.endDate) < limit) {
+      p.status = 'archived'
+      p.archivedAt = now()
+      p.archivedBy = 'Automatic'
+    }
+  }
+}
+
 export function installMock() {
   const mock = new MockAdapter(axios, { delayResponse: 80 })
 
   // ── Promotions ─────────────────────────────────────────────────────────────
 
   mock.onGet('/api/promotions').reply(config => {
+    archiveExpired()
     const q = config.params?.q?.toLowerCase()
     const items = q
       ? db.promotions.filter(p => p.name.toLowerCase().includes(q))
@@ -39,6 +52,7 @@ export function installMock() {
   })
 
   mock.onGet(/\/api\/promotions\/(.+)/).reply(config => {
+    archiveExpired()
     const id = config.url.split('/').pop()
     const item = db.promotions.find(p => p.id === id)
     return item ? [200, item] : [404, { error: 'Not found' }]

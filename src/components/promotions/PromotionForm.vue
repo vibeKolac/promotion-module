@@ -6,12 +6,14 @@
     <!-- Title + actions -->
     <div ref="titleActionsRef" class="d-flex flex-column flex-sm-row align-start align-sm-center mb-6 gap-3">
       <h1 class="text-h5 font-weight-bold">
-        {{ isTemplateEdit ? 'Edit template' : (isEdit ? 'Edit promotion rule' : 'New promotion rule') }}
+        {{ isTemplateEdit ? 'Edit template' : (viewOnly ? 'Promotion rule detail' : (isEdit ? 'Edit promotion rule' : 'New promotion rule')) }}
       </h1>
       <v-spacer class="d-none d-sm-flex" />
       <div class="action-btn-row flex-shrink-0">
-        <v-btn variant="outlined" style="height: 48px" @click="openDiscardDialog">Discard</v-btn>
-        <template v-if="isTemplateEdit">
+        <v-btn v-if="viewOnly" variant="outlined" style="height: 48px" :to="`${basePath}/promotions?tab=${tabForStatus(draft.status)}`">Back to list</v-btn>
+        <v-btn v-else variant="outlined" style="height: 48px" @click="openDiscardDialog">Discard</v-btn>
+        <template v-if="viewOnly" />
+        <template v-else-if="isTemplateEdit">
           <v-btn color="success" style="height: 48px" :loading="saving" @click="openSaveConfirm('template')">Save template</v-btn>
         </template>
         <template v-else>
@@ -41,6 +43,11 @@
       </div>
     </div>
 
+    <v-alert v-if="viewOnly" :color="draft.status === 'archived' ? 'grey' : 'info'" variant="tonal" density="compact" class="mb-4" :icon="draft.status === 'archived' ? 'mdi-archive-outline' : 'mdi-lock-outline'">
+      {{ viewOnlyText }}
+    </v-alert>
+
+    <div :inert="viewOnly">
     <!-- Template metadata (template edit mode only) -->
     <v-row v-if="isTemplateEdit" class="mb-5">
       <v-col cols="12" md="8">
@@ -874,6 +881,8 @@
     </v-snackbar>
 
 
+    </div>
+
     <!-- Template picker dialog -->
     <v-dialog v-model="templatePickerOpen" max-width="680" scrollable>
       <v-card>
@@ -990,7 +999,7 @@
 
     <!-- Sticky bottom bar — visible once title buttons scroll out of view -->
     <Transition name="slide-up">
-      <div v-if="stickyBarVisible && !serbiaMode" class="sticky-save-bar">
+      <div v-if="stickyBarVisible && !serbiaMode && !viewOnly" class="sticky-save-bar">
       <div class="sticky-save-bar__inner">
         <v-btn variant="outlined" class="flex-shrink-0" style="height: 48px" @click="openDiscardDialog">Discard</v-btn>
         <template v-if="isTemplateEdit">
@@ -1166,6 +1175,13 @@ async function createTag() {
 
 const isTemplateEdit = computed(() => route.path.includes('/templates/'))
 const isEdit = computed(() => !!route.params.id && !isTemplateEdit.value)
+const viewOnly = computed(() => isEdit.value && (draft.status === 'ended' || draft.status === 'archived'))
+const viewOnlyText = computed(() => {
+  if (draft.status !== 'archived') return "This rule has ended and can't be changed. It is archived automatically one year after its end date."
+  const when = draft.archivedAt ? new Date(draft.archivedAt).toLocaleDateString('en-GB') : ''
+  const how = draft.archivedBy === 'Automatic' ? 'automatically' : `by ${draft.archivedBy ?? 'a user'}`
+  return `Archived on ${when} ${how}. Archived rules can't be changed or restored.`
+})
 
 const saving = ref(false)
 
@@ -1311,6 +1327,7 @@ function isPastDate(dateStr) {
 }
 
 function resolveStatus(currentStatus, startDate, endDate, pauseScheduled, pauseStart, pauseEnd) {
+  if (currentStatus === 'archived') return 'archived'
   if (isPastDate(endDate)) return 'ended'
   if (isFutureDate(startDate)) return 'scheduled'
   if (currentStatus === 'scheduled' || currentStatus === 'ended') return 'active'

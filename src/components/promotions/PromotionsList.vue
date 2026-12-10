@@ -94,7 +94,7 @@
         <v-tab v-if="!serbiaMode" value="paused">Paused <v-chip size="x-small" class="ml-2 tab-count">{{ pausedItems.length }}</v-chip></v-tab>
         <v-tab value="draft">Draft <v-chip size="x-small" class="ml-2 tab-count">{{ draftItems.length }}</v-chip></v-tab>
         <v-tab value="ended">Ended <v-chip size="x-small" class="ml-2 tab-count">{{ endedItems.length }}</v-chip></v-tab>
-        <v-tab v-if="!uxTestMode" value="archived">Archived <v-chip size="x-small" class="ml-2 tab-count">{{ archivedItems.length }}</v-chip></v-tab>
+        <v-tab v-if="!uxTestVariant" value="archived">Archived <v-chip size="x-small" class="ml-2 tab-count">{{ archivedItems.length }}</v-chip></v-tab>
       </v-tabs>
 
     <!-- Bulk actions toolbar -->
@@ -160,7 +160,7 @@
 
     <!-- Archived tab banner -->
     <v-alert v-if="activeTab === 'archived'" color="grey" variant="tonal" density="compact" class="mb-3" icon="mdi-archive-outline">
-      Archived rules are hidden from all other views and cannot be restored from here.
+      Archived rules are hidden from all other views and cannot be changed or restored. Ended rules are archived automatically one year after their end date.
     </v-alert>
 
     <!-- Shared table for all tabs -->
@@ -236,6 +236,11 @@
           <span v-else class="text-medium-emphasis">—</span>
         </template>
 
+        <template #item.archivedAt="{ item }">
+          <span class="text-caption">{{ item.archivedAt ? formatDate(item.archivedAt) : '—' }}</span>
+          <div class="text-caption text-medium-emphasis">{{ item.archivedBy === 'Automatic' ? 'Automatically' : item.archivedBy }}</div>
+        </template>
+
         <template #item.createdBy="{ item }">
           <span class="text-caption text-medium-emphasis">{{ item.createdBy ?? '—' }}</span>
         </template>
@@ -298,7 +303,26 @@
             color="medium-emphasis"
             :to="`${basePath}/promotions/${item.id}/edit`"
           />
-          <v-menu v-if="item.status !== 'archived'">
+          <v-btn
+            v-if="item.status === 'archived' || item.status === 'ended'"
+            icon="mdi-eye-outline"
+            variant="text"
+            size="small"
+            color="medium-emphasis"
+            aria-label="View detail"
+            :to="`${basePath}/promotions/${item.id}/edit`"
+          />
+          <v-btn
+            v-if="item.status === 'ended' && uxTestMode"
+            icon="mdi-archive-outline"
+            variant="text"
+            size="small"
+            color="medium-emphasis"
+            aria-label="Archive"
+            data-testid="archive-btn"
+            @click="openArchive(item)"
+          />
+          <v-menu v-if="item.status !== 'archived' && !(item.status === 'ended' && uxTestMode)">
             <template #activator="{ props: menuProps }">
               <v-btn
                 icon="mdi-dots-vertical"
@@ -347,7 +371,7 @@
                   />
                 </template>
               </template>
-              <template v-if="item.status === 'ended' && !serbiaMode">
+              <template v-if="item.status === 'ended'">
                 <v-divider />
                 <v-list-item
                   prepend-icon="mdi-archive-outline"
@@ -382,7 +406,7 @@
     <ConfirmModal ref="archiveModal" confirm-text="Archive" confirm-color="primary" :loading="archiving">
       <template #header>Archive promotion rule?</template>
       <template #body>
-        <strong>{{ archivingItem?.name }}</strong> will move to the Archived tab and be hidden from all other views. This can't be undone here.
+        <strong>{{ archivingItem?.name }}</strong> will move to the Archived tab and be hidden from all other views. You can undo it for 1 minute.
       </template>
     </ConfirmModal>
     <ConfirmModal ref="bulkArchiveModal" confirm-text="Archive" confirm-color="primary" :loading="store.loading">
@@ -524,6 +548,12 @@
     <v-snackbar v-model="errorSnack" color="error" timeout="4000">{{ store.error }}</v-snackbar>
     <v-snackbar v-model="duplicateSnack" color="success" timeout="3000">Rule duplicated — added to Draft tab</v-snackbar>
     <v-snackbar v-model="bulkSnack" color="success" timeout="3000">{{ bulkSnackText }}</v-snackbar>
+    <v-snackbar v-model="archiveSnack" color="success" timeout="60000">
+      Rule archived. You can undo it for 1 minute.
+      <template #actions>
+        <v-btn variant="text" @click="undoArchive">Undo</v-btn>
+      </template>
+    </v-snackbar>
   </v-container>
 </template>
 
@@ -550,7 +580,7 @@ import { useColumnSelect } from '../../composables/useColumnSelect'
 import PromotionFilterBuilder from './PromotionFilterBuilder.vue'
 import SavedFilterFormDialog from './SavedFilterFormDialog.vue'
 import SavedFilterSelectDialog from './SavedFilterSelectDialog.vue'
-import { useSavedFilters, SHAREABLE_GROUPS } from '../../composables/useSavedFilters'
+import { useSavedFilters, SHAREABLE_GROUPS, CURRENT_USER } from '../../composables/useSavedFilters'
 import { isConditionComplete, matchesConditions } from '../../utils/promotionFilters'
 import ConflictBadge from './ConflictBadge.vue'
 import CsvImportDialog from './CsvImportDialog.vue'
@@ -558,6 +588,7 @@ import { downloadCSV, exportRulesToCSV } from '../../utils/csvRuleImportExport'
 const router = useRouter()
 const route = useRoute()
 const uxTestMode = computed(() => route.path.startsWith('/uxtest') || route.path.startsWith('/serbia'))
+const uxTestVariant = computed(() => route.path.startsWith('/uxtest'))
 const serbiaMode = computed(() => route.path.startsWith('/serbia'))
 const basePath = computed(() => route.path.startsWith('/uxtest') ? '/uxtest' : route.path.startsWith('/serbia') ? '/serbia' : '')
 const store = usePromotionsStore()
@@ -660,7 +691,7 @@ const VALID_TABS = ['all', 'active', 'paused', 'draft', 'ended', 'archived']
 const activeTab = ref(
   VALID_TABS.includes(route.query.tab) &&
   !(route.path.startsWith('/serbia') && ['paused', 'all'].includes(route.query.tab)) &&
-  !(uxTestMode.value && route.query.tab === 'archived')
+  !(uxTestVariant.value && route.query.tab === 'archived')
     ? route.query.tab
     : 'active'
 )
@@ -687,6 +718,8 @@ watch(activeTab, () => {
 
 const csvImportOpen = ref(false)
 const duplicateSnack = ref(false)
+const archiveSnack = ref(false)
+const lastArchivedId = ref(null)
 const bulkSnack = ref(false)
 const bulkSnackText = ref('')
 
@@ -921,6 +954,7 @@ const allHeaders = computed(() => [
     ]),
     { title: 'Starts', key: 'startDate' },
     { title: 'Ends', key: 'endDate' },
+    ...(activeTab.value === 'archived' ? [{ title: 'Archived', key: 'archivedAt' }] : []),
   ]),
   { title: '', key: 'actions', sortable: false, width: 60, hiddenForColumnSelect: true },
 ])
@@ -966,9 +1000,16 @@ async function openArchive(item) {
   const confirmed = await archiveModal.value.open()
   if (!confirmed) { archivingItem.value = null; return }
   archiving.value = true
-  await store.updateStatus(item.id, 'archived')
+  await store.updateStatus(item.id, 'archived', { archivedAt: new Date().toISOString(), archivedBy: CURRENT_USER.name })
   archiving.value = false
   archivingItem.value = null
+  lastArchivedId.value = item.id
+  archiveSnack.value = true
+}
+async function undoArchive() {
+  archiveSnack.value = false
+  await store.updateStatus(lastArchivedId.value, 'ended', { archivedAt: null, archivedBy: null })
+  lastArchivedId.value = null
 }
 async function pauseRule(id) {
   await store.updateStatus(id, 'paused')
