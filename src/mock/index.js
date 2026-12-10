@@ -6,6 +6,7 @@
 import MockAdapter from 'axios-mock-adapter'
 import axios from 'axios'
 import { v4 as uuid } from 'uuid'
+import { hasPause, isPausedAt } from '../utils/ruleDateTime.js'
 import { promotions as seedPromotions, stackingGroups as seedGroups, templates as seedTemplates, tags as seedTags, internalTags as seedInternalTags, promotionOrders as seedOrders, erpEntries as seedErpEntries } from './seed.js'
 
 // Mutable in-memory copies — survive the session, reset on hard reload
@@ -32,6 +33,15 @@ function archiveExpired() {
   }
 }
 
+function applyPauseWindows() {
+  const nowDate = new Date()
+  for (const p of db.promotions) {
+    if (!hasPause(p) || !['active', 'paused'].includes(p.status)) continue
+    if (isPausedAt(p, nowDate)) p.status = 'paused'
+    else if (p.status === 'paused') p.status = 'active'
+  }
+}
+
 export function installMock() {
   const mock = new MockAdapter(axios, { delayResponse: 80 })
 
@@ -39,6 +49,7 @@ export function installMock() {
 
   mock.onGet('/api/promotions').reply(config => {
     archiveExpired()
+    applyPauseWindows()
     const q = config.params?.q?.toLowerCase()
     const items = q
       ? db.promotions.filter(p => p.name.toLowerCase().includes(q))
@@ -53,6 +64,7 @@ export function installMock() {
 
   mock.onGet(/\/api\/promotions\/(.+)/).reply(config => {
     archiveExpired()
+    applyPauseWindows()
     const id = config.url.split('/').pop()
     const item = db.promotions.find(p => p.id === id)
     return item ? [200, item] : [404, { error: 'Not found' }]

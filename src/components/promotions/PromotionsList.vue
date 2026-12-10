@@ -91,7 +91,7 @@
       <v-tabs v-model="activeTab" color="primary" density="comfortable" hide-slider class="status-tabs mb-4">
         <v-tab v-if="!serbiaMode" value="all">All</v-tab>
         <v-tab value="active">Active <v-chip size="x-small" class="ml-2 tab-count">{{ activeItems.length }}</v-chip></v-tab>
-        <v-tab v-if="!serbiaMode" value="paused">Paused <v-chip size="x-small" class="ml-2 tab-count">{{ pausedItems.length }}</v-chip></v-tab>
+        <v-tab value="paused">Paused <v-chip size="x-small" class="ml-2 tab-count">{{ pausedItems.length }}</v-chip></v-tab>
         <v-tab value="draft">Draft <v-chip size="x-small" class="ml-2 tab-count">{{ draftItems.length }}</v-chip></v-tab>
         <v-tab value="ended">Ended <v-chip size="x-small" class="ml-2 tab-count">{{ endedItems.length }}</v-chip></v-tab>
         <v-tab v-if="!uxTestVariant" value="archived">Archived <v-chip size="x-small" class="ml-2 tab-count">{{ archivedItems.length }}</v-chip></v-tab>
@@ -313,6 +313,26 @@
             :to="`${basePath}/promotions/${item.id}/edit`"
           />
           <v-btn
+            v-if="item.status === 'active'"
+            icon="mdi-pause-circle-outline"
+            variant="text"
+            size="small"
+            color="medium-emphasis"
+            aria-label="Pause"
+            data-testid="pause-btn"
+            @click="openPause(item)"
+          />
+          <v-btn
+            v-if="item.status === 'paused'"
+            icon="mdi-play-circle-outline"
+            variant="text"
+            size="small"
+            color="medium-emphasis"
+            aria-label="Resume"
+            data-testid="resume-btn"
+            @click="openResume(item)"
+          />
+          <v-btn
             v-if="item.status === 'ended' && uxTestMode"
             icon="mdi-archive-outline"
             variant="text"
@@ -337,19 +357,7 @@
               <v-list-item v-if="!uxTestMode" prepend-icon="mdi-content-copy" title="Duplicate" @click="duplicateRule(item.id)" />
               <template v-if="item.status !== 'ended'">
                 <v-list-item
-                  v-if="!serbiaMode && (item.status === 'active' || item.status === 'scheduled')"
-                  prepend-icon="mdi-pause"
-                  title="Pause"
-                  @click="pauseRule(item.id)"
-                />
-                <v-list-item
-                  v-else-if="!serbiaMode && item.status === 'paused'"
-                  prepend-icon="mdi-play"
-                  title="Resume"
-                  @click="resumeRule(item.id)"
-                />
-                <v-list-item
-                  v-else-if="!serbiaMode && item.status === 'draft'"
+                  v-if="!serbiaMode && item.status === 'draft'"
                   prepend-icon="mdi-lightning-bolt-outline"
                   title="Activate"
                   :disabled="!item.startDate || !item.endDate"
@@ -407,6 +415,18 @@
       <template #header>Archive promotion rule?</template>
       <template #body>
         <strong>{{ archivingItem?.name }}</strong> will move to the Archived tab and be hidden from all other views. You can undo it for 1 minute.
+      </template>
+    </ConfirmModal>
+    <ConfirmModal ref="pauseModal" confirm-text="Pause" confirm-color="primary" :loading="pausing">
+      <template #header>Pause promotion rule?</template>
+      <template #body>
+        <strong>{{ pausingItem?.name }}</strong> will stop applying now ({{ pauseNowLabel }}) and stay paused until its end on {{ pausingItem ? formatRuleEnd(pausingItem) : '' }}. You can resume it from the Paused tab.
+      </template>
+    </ConfirmModal>
+    <ConfirmModal ref="resumeModal" confirm-text="Resume" confirm-color="primary" :loading="resuming">
+      <template #header>Resume promotion rule?</template>
+      <template #body>
+        The pause of <strong>{{ resumingItem?.name }}</strong> will end now ({{ pauseNowLabel }}) and the rule will apply again. The pause end is set to now.
       </template>
     </ConfirmModal>
     <ConfirmModal ref="bulkArchiveModal" confirm-text="Archive" confirm-color="primary" :loading="store.loading">
@@ -548,6 +568,13 @@
     <v-snackbar v-model="errorSnack" color="error" timeout="4000">{{ store.error }}</v-snackbar>
     <v-snackbar v-model="duplicateSnack" color="success" timeout="3000">Rule duplicated — added to Draft tab</v-snackbar>
     <v-snackbar v-model="bulkSnack" color="success" timeout="3000">{{ bulkSnackText }}</v-snackbar>
+    <v-snackbar v-model="pauseSnack" color="success" timeout="8000" data-testid="pause-snack">{{ pauseSnackText }}</v-snackbar>
+    <v-snackbar v-model="resumeSnack" color="success" timeout="60000" data-testid="resume-snack">
+      {{ resumeSnackText }}
+      <template #actions>
+        <v-btn variant="text" @click="undoResume">Undo</v-btn>
+      </template>
+    </v-snackbar>
     <v-snackbar v-model="archiveSnack" color="success" timeout="60000">
       Rule archived. You can undo it for 1 minute.
       <template #actions>
@@ -581,6 +608,7 @@ import PromotionFilterBuilder from './PromotionFilterBuilder.vue'
 import SavedFilterFormDialog from './SavedFilterFormDialog.vue'
 import SavedFilterSelectDialog from './SavedFilterSelectDialog.vue'
 import { useSavedFilters, SHAREABLE_GROUPS, CURRENT_USER } from '../../composables/useSavedFilters'
+import { DEFAULT_END_TIME, formatDateTime, formatRuleEnd, nowParts } from '../../utils/ruleDateTime.js'
 import { isConditionComplete, matchesConditions } from '../../utils/promotionFilters'
 import ConflictBadge from './ConflictBadge.vue'
 import CsvImportDialog from './CsvImportDialog.vue'
@@ -690,7 +718,7 @@ const search = ref('')
 const VALID_TABS = ['all', 'active', 'paused', 'draft', 'ended', 'archived']
 const activeTab = ref(
   VALID_TABS.includes(route.query.tab) &&
-  !(route.path.startsWith('/serbia') && ['paused', 'all'].includes(route.query.tab)) &&
+  !(route.path.startsWith('/serbia') && route.query.tab === 'all') &&
   !(uxTestVariant.value && route.query.tab === 'archived')
     ? route.query.tab
     : 'active'
@@ -1011,11 +1039,65 @@ async function undoArchive() {
   await store.updateStatus(lastArchivedId.value, 'ended', { archivedAt: null, archivedBy: null })
   lastArchivedId.value = null
 }
-async function pauseRule(id) {
-  await store.updateStatus(id, 'paused')
+const pauseModal = ref(null)
+const resumeModal = ref(null)
+const pausingItem = ref(null)
+const resumingItem = ref(null)
+const pausing = ref(false)
+const resuming = ref(false)
+const pauseSnack = ref(false)
+const pauseSnackText = ref('')
+const resumeSnack = ref(false)
+const resumeSnackText = ref('')
+const lastResumed = ref(null)
+const pauseNowLabel = ref('')
+
+function refreshNowLabel() {
+  const { date, time } = nowParts()
+  pauseNowLabel.value = formatDateTime(date, time)
 }
-async function resumeRule(id) {
-  await store.updateStatus(id, 'active')
+
+async function openPause(item) {
+  pausingItem.value = item
+  refreshNowLabel()
+  const confirmed = await pauseModal.value.open()
+  if (!confirmed) { pausingItem.value = null; return }
+  pausing.value = true
+  const { date, time } = nowParts()
+  await store.updateStatus(item.id, 'paused', {
+    pauseScheduled: true,
+    pauseStart: date,
+    pauseStartTime: time,
+    pauseEnd: item.endDate,
+    pauseEndTime: item.endTime || DEFAULT_END_TIME,
+  })
+  pausing.value = false
+  pausingItem.value = null
+  pauseSnackText.value = `Rule paused from now (${formatDateTime(date, time)}) until its end on ${formatRuleEnd(item)}.`
+  pauseSnack.value = true
+}
+
+async function openResume(item) {
+  resumingItem.value = item
+  refreshNowLabel()
+  const confirmed = await resumeModal.value.open()
+  if (!confirmed) { resumingItem.value = null; return }
+  resuming.value = true
+  const { date, time } = nowParts()
+  lastResumed.value = { id: item.id, pauseEnd: item.pauseEnd, pauseEndTime: item.pauseEndTime }
+  await store.updateStatus(item.id, 'active', { pauseEnd: date, pauseEndTime: time })
+  resuming.value = false
+  resumingItem.value = null
+  resumeSnackText.value = `Rule resumed. The pause ended now (${formatDateTime(date, time)}) and the rule applies again.`
+  resumeSnack.value = true
+}
+
+async function undoResume() {
+  resumeSnack.value = false
+  const prev = lastResumed.value
+  if (!prev) return
+  await store.updateStatus(prev.id, 'paused', { pauseEnd: prev.pauseEnd, pauseEndTime: prev.pauseEndTime })
+  lastResumed.value = null
 }
 async function activateRule(id) {
   const item = store.items.find(i => i.id === id)

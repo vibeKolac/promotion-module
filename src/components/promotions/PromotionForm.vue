@@ -117,34 +117,40 @@
 
           <v-row dense>
             <v-col cols="6">
-              <DatePicker
-                v-model="draft.startDate"
-                label="Start date *"
-                :min="todayIso"
-              />
+              <div class="d-flex gap-2">
+                <DatePicker
+                  v-model="draft.startDate"
+                  label="Start date *"
+                  :min="todayIso"
+                  class="flex-grow-1"
+                />
+                <TimeInput v-if="TIME_CONFIGURATION_ENABLED" v-model="draft.startTime" label="Time" class="time-field" />
+              </div>
             </v-col>
             <v-col cols="6">
-              <DatePicker
-                v-model="draft.endDate"
-                label="End date *"
-                :min="todayIso"
-              />
+              <div class="d-flex gap-2">
+                <DatePicker
+                  v-model="draft.endDate"
+                  label="End date *"
+                  :min="todayIso"
+                  class="flex-grow-1"
+                />
+                <TimeInput v-if="TIME_CONFIGURATION_ENABLED" v-model="draft.endTime" label="Time" class="time-field" />
+              </div>
             </v-col>
           </v-row>
 
           <!-- Schedule pausing -->
-          <div v-if="!uxTestMode" class="mt-3">
+          <div v-if="!uxTestVariant" class="mt-3">
             <v-checkbox
               v-model="draft.pauseScheduled"
               density="compact"
               hide-details
-              color="warning"
               class="mb-1"
               :disabled="!draft.startDate || !draft.endDate"
             >
               <template #label>
                 <span class="mr-2">Schedule rule pausing</span>
-                <v-chip size="x-small" color="warning" variant="tonal" label>Exploring</v-chip>
                 <span v-if="!draft.startDate || !draft.endDate" class="text-caption text-medium-emphasis ml-2">Requires start and end date</span>
               </template>
             </v-checkbox>
@@ -163,25 +169,44 @@
               </v-alert>
               <v-row dense class="mt-2">
                 <v-col cols="6">
-                  <DatePicker
-                    v-model="draft.pauseStart"
-                    label="Pause from *"
-                    :allowed-dates="pauseStartAllowedDates"
-                    :error-messages="pauseErrors.pauseStart"
-                  />
+                  <div class="d-flex gap-2">
+                    <DatePicker
+                      v-model="draft.pauseStart"
+                      label="Pause from *"
+                      :allowed-dates="pauseStartAllowedDates"
+                      :error-messages="pauseErrors.pauseStart"
+                      class="flex-grow-1"
+                    />
+                    <TimeInput v-if="TIME_CONFIGURATION_ENABLED" v-model="draft.pauseStartTime" label="Time" class="time-field" />
+                  </div>
                 </v-col>
                 <v-col cols="6">
-                  <DatePicker
-                    v-model="draft.pauseEnd"
-                    label="Pause until *"
-                    :allowed-dates="pauseEndAllowedDates"
-                    :error-messages="pauseErrors.pauseEnd"
-                  />
+                  <div class="d-flex gap-2">
+                    <DatePicker
+                      v-model="draft.pauseEnd"
+                      label="Pause until *"
+                      :allowed-dates="pauseEndAllowedDates"
+                      :error-messages="pauseErrors.pauseEnd"
+                      class="flex-grow-1"
+                    />
+                    <TimeInput v-if="TIME_CONFIGURATION_ENABLED" v-model="draft.pauseEndTime" label="Time" class="time-field" />
+                  </div>
                 </v-col>
               </v-row>
-              <div class="text-caption text-medium-emphasis mt-1">
-                While in Active status, the rule will be automatically paused during this period.
-                Pause must fall within the rule's start and end date.
+              <v-alert
+                v-if="pausesWholePeriod(draft)"
+                type="success"
+                variant="tonal"
+                density="compact"
+                icon="mdi-pause-circle-outline"
+                class="mt-2 text-caption"
+                data-testid="pause-whole-period"
+              >
+                The promotion will be paused for the whole time, from {{ formatPauseStart(draft) }} to {{ formatPauseEnd(draft) }}. It will not apply at any point.
+              </v-alert>
+              <div v-else class="text-caption text-medium-emphasis mt-1">
+                While in Active status, the rule is paused during this period.
+                The pause can start at the rule start and end at the rule end.
               </div>
             </template>
           </div>
@@ -841,7 +866,7 @@
             <v-alert border="start" color="grey" variant="tonal" density="compact" icon="mdi-text-box-check-outline" class="text-caption">
               <template v-if="ruleDescriptionSegments">
                 <template v-for="(seg, i) in ruleDescriptionSegments" :key="i">
-                  <span v-if="seg.type === 'text'">{{ seg.text }}</span>
+                  <span v-if="seg.type === 'text'" :class="seg.bold ? 'font-weight-bold text-success' : ''">{{ seg.text }}</span>
                   <v-chip
                     v-else
                     size="small"
@@ -1037,7 +1062,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted, toRaw } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, toRaw } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { useNavigationGuard } from '../../composables/useNavigationGuard'
@@ -1074,6 +1099,11 @@ import DialogCard from '../_common/DialogCard.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
 import HelpTooltip from '../_common/HelpTooltip.vue'
 import DatePicker from '../_common/DatePicker.vue'
+import TimeInput from '../_common/TimeInput.vue'
+import {
+  TIME_CONFIGURATION_ENABLED, ruleStartAt, ruleEndAt, pauseStartAt, pauseEndAt, formatRuleStart, formatRuleEnd, formatPauseStart, formatPauseEnd,
+  hasPause, isPausedAt, pausesWholePeriod, periodSentence, pauseSentence,
+} from '../../utils/ruleDateTime.js'
 import { useTemplatesStore } from '../../stores/templates'
 import { useErpEntriesStore } from '../../stores/erpEntries'
 import { useInternalTagsStore } from '../../stores/internalTags'
@@ -1084,6 +1114,7 @@ const route = useRoute()
 const router = useRouter()
 const uxTestMode = computed(() => route.path.startsWith('/uxtest') || route.path.startsWith('/serbia'))
 const serbiaMode = computed(() => route.path.startsWith('/serbia'))
+const uxTestVariant = computed(() => route.path.startsWith('/uxtest'))
 const showStorefrontPreview = computed(() => !route.path.startsWith('/uxtest'))
 const previewPlatform = ref('web')
 const productPageVisible = computed(() => !showStorefrontPreview.value || hasProductCondition(draft.conditions))
@@ -1292,7 +1323,7 @@ async function confirmCreateTemplate() {
   creatingTemplate.value = true
   try {
     const snapshot = JSON.parse(JSON.stringify(toRaw(draft)))
-    const INSTANCE_FIELDS = ['name', 'status', 'startDate', 'endDate', 'pauseScheduled', 'pauseStart', 'pauseEnd', 'processingOrder', 'nonCombinableRules']
+    const INSTANCE_FIELDS = ['name', 'status', 'startDate', 'endDate', 'startTime', 'endTime', 'pauseScheduled', 'pauseStart', 'pauseEnd', 'pauseStartTime', 'pauseEndTime', 'processingOrder', 'nonCombinableRules']
     INSTANCE_FIELDS.forEach(f => delete snapshot[f])
     await templatesStore.create({
       label: templateLabel.value,
@@ -1331,11 +1362,9 @@ function resolveStatus(currentStatus, startDate, endDate, pauseScheduled, pauseS
   if (isPastDate(endDate)) return 'ended'
   if (isFutureDate(startDate)) return 'scheduled'
   if (currentStatus === 'scheduled' || currentStatus === 'ended') return 'active'
-  if (pauseScheduled && pauseStart && pauseEnd) {
-    const now = new Date(new Date().toDateString())
-    const ps = new Date(pauseStart)
-    const pe = new Date(pauseEnd)
-    if (now >= ps && now <= pe && currentStatus === 'active') return 'paused'
+  if (hasPause(draft) && pauseScheduled && pauseStart && pauseEnd) {
+    if (isPausedAt(draft) && currentStatus === 'active') return 'paused'
+    if (currentStatus === 'paused') return 'active'
   }
   return currentStatus
 }
@@ -1345,21 +1374,17 @@ function validatePause() {
   if (!draft.pauseScheduled) return errors
   if (!draft.pauseStart) errors.pauseStart = 'Pause start date is required'
   if (!draft.pauseEnd) errors.pauseEnd = 'Pause end date is required'
-  if (draft.pauseStart && draft.pauseEnd && draft.pauseStart >= draft.pauseEnd) {
-    errors.pauseEnd = 'Pause end must be after pause start'
-  }
-  if (draft.pauseStart && draft.startDate && draft.pauseStart < draft.startDate) {
-    errors.pauseStart = 'Pause must start on or after rule start date'
-  }
-  if (draft.pauseEnd && draft.endDate && draft.pauseEnd > draft.endDate) {
-    errors.pauseEnd = 'Pause must end on or before rule end date'
-  }
-  if (draft.pauseStart && !draft.startDate) {
-    errors.pauseStart = 'Rule start date must be set before scheduling a pause'
-  }
-  if (draft.pauseEnd && !draft.endDate) {
-    errors.pauseEnd = 'Rule end date must be set before scheduling a pause'
-  }
+  if (draft.pauseStart && !draft.startDate) errors.pauseStart = 'Rule start date must be set before scheduling a pause'
+  if (draft.pauseEnd && !draft.endDate) errors.pauseEnd = 'Rule end date must be set before scheduling a pause'
+  if (errors.pauseStart || errors.pauseEnd) return errors
+  const withTime = TIME_CONFIGURATION_ENABLED
+  const ps = withTime ? pauseStartAt(draft) : draft.pauseStart
+  const pe = withTime ? pauseEndAt(draft) : draft.pauseEnd
+  const rs = withTime ? ruleStartAt(draft) : draft.startDate
+  const re = withTime ? ruleEndAt(draft) : draft.endDate
+  if (withTime ? ps >= pe : ps > pe) errors.pauseEnd = 'Pause end must be after pause start'
+  if (ps < rs) errors.pauseStart = `Pause must start on or after the rule start (${formatRuleStart(draft)})`
+  if (pe > re) errors.pauseEnd = `Pause must end on or before the rule end (${formatRuleEnd(draft)})`
   return errors
 }
 
@@ -1825,15 +1850,9 @@ const ruleDescription = computed(() => {
     sentences.push(`Available on ${chStr}.`)
   }
 
-  if (draft.startDate || draft.endDate) {
-    if (draft.startDate && draft.endDate) sentences.push(`Active from ${draft.startDate} to ${draft.endDate}.`)
-    else if (draft.startDate) sentences.push(`Starts on ${draft.startDate}, no end date set.`)
-    else sentences.push(`Active until ${draft.endDate}.`)
-  }
+  if (draft.startDate || draft.endDate) sentences.push(periodSentence(draft))
 
-  if (draft.pauseScheduled && draft.pauseStart && draft.pauseEnd) {
-    sentences.push(`Paused from ${draft.pauseStart} to ${draft.pauseEnd}.`)
-  }
+  if (hasPause(draft)) sentences.push(pauseSentence(draft))
 
   if (draft.usageLimitsEnabled) {
     const lp = []
@@ -1885,15 +1904,9 @@ const ruleDescriptionSegments = computed(() => {
     segs.push({ type: 'text', text: `Available on ${chStr}. ` })
   }
 
-  if (draft.startDate || draft.endDate) {
-    if (draft.startDate && draft.endDate) segs.push({ type: 'text', text: `Active from ${fmtDate(draft.startDate)} to ${fmtDate(draft.endDate)}. ` })
-    else if (draft.startDate) segs.push({ type: 'text', text: `Starts on ${fmtDate(draft.startDate)}, no end date set. ` })
-    else segs.push({ type: 'text', text: `Active until ${fmtDate(draft.endDate)}. ` })
-  }
+  if (draft.startDate || draft.endDate) segs.push({ type: 'text', text: `${periodSentence(draft)} ` })
 
-  if (draft.pauseScheduled && draft.pauseStart && draft.pauseEnd) {
-    segs.push({ type: 'text', text: `Paused from ${fmtDate(draft.pauseStart)} to ${fmtDate(draft.pauseEnd)}. ` })
-  }
+  if (hasPause(draft)) segs.push({ type: 'text', text: `${pauseSentence(draft)} `, bold: pausesWholePeriod(draft) })
 
   if (draft.usageLimitsEnabled) {
     const lp = []
@@ -1904,12 +1917,6 @@ const ruleDescriptionSegments = computed(() => {
 
   return segs.length ? segs : null
 })
-
-function fmtDate(iso) {
-  if (!iso) return ''
-  const [y, m, d] = iso.split('-')
-  return `${d}/${m}/${y}`
-}
 
 function isCouponCodeTaken(code) {
   const normalized = code.trim().toUpperCase()
@@ -1983,7 +1990,7 @@ async function _persistRule(statusOverride) {
   try {
     if (isTemplateEdit.value) {
       const snapshot = JSON.parse(JSON.stringify(toRaw(draft)))
-      const INSTANCE_FIELDS = ['name', 'status', 'startDate', 'endDate', 'pauseScheduled', 'pauseStart', 'pauseEnd', 'processingOrder', 'nonCombinableRules']
+      const INSTANCE_FIELDS = ['name', 'status', 'startDate', 'endDate', 'startTime', 'endTime', 'pauseScheduled', 'pauseStart', 'pauseEnd', 'pauseStartTime', 'pauseEndTime', 'processingOrder', 'nonCombinableRules']
       INSTANCE_FIELDS.forEach(f => delete snapshot[f])
       const tplPayload = { label: tplLabel.value, description: tplDescription.value, ruleType: draft.type, ruleSnapshot: snapshot }
       if (route.params.id) {
@@ -2103,6 +2110,8 @@ async function loadFromRoute() {
     if (serbiaMode.value && serbiaConditionOverrides[route.params.id]) {
       draft.conditions = serbiaConditionOverrides[route.params.id].map(c => ({ ...c }))
     }
+    await nextTick()
+    pauseAdjustWarning.value = false
   } else if (!route.query.fromTemplate) {
     store.resetDraft()
     if (serbiaMode.value) draft.channels = channelOptions.map(c => c.value)
@@ -2133,6 +2142,10 @@ defineExpose({ store })
 </script>
 
 <style scoped>
+.time-field {
+  flex: 0 0 130px;
+  max-width: 130px;
+}
 .form-container {
   padding-bottom: 120px !important;
 }

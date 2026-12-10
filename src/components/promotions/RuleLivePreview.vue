@@ -10,7 +10,7 @@
     </p>
     <p v-else class="text-body-2 mb-0" data-testid="preview-description">
       <template v-for="sentence in sentences" :key="sentence.key">
-        <span :data-testid="`preview-${sentence.key}`">
+        <span :data-testid="`preview-${sentence.key}`" :class="sentence.highlight ? 'text-success font-weight-bold' : ''">
           <template v-for="(part, i) in sentence.parts" :key="i">
             <router-link
               v-if="part.to"
@@ -59,6 +59,7 @@ import RuleCollisionAlert from './RuleCollisionAlert.vue'
 import { useSettingsStore } from '../../stores/settings.js'
 import { storefrontConfigurationLines, scrollToStorefrontConfiguration } from '../../utils/storefrontConfiguration.js'
 import { useTagsStore } from '../../stores/tags.js'
+import { TIME_CONFIGURATION_ENABLED, DEFAULT_START_TIME, DEFAULT_END_TIME, hasPause, pausesWholePeriod } from '../../utils/ruleDateTime.js'
 
 const props = defineProps({
   draft: { type: Object, required: true },
@@ -85,6 +86,9 @@ const excludedCount = computed(() => settingsStore.excludedSkus.length)
 const formatDate = (value) =>
   value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value)) : ''
 
+const formatWithTime = (date, time, fallback) =>
+  date ? (TIME_CONFIGURATION_ENABLED ? `${formatDate(date)} ${time || fallback}` : formatDate(date)) : ''
+
 const name = computed(() => props.draft.name?.trim() || null)
 const discountText = computed(() => discountLabel(discountOf(props.draft)))
 const conditionText = computed(() => conditionLabel(subtotalCondition(props.draft.conditions)))
@@ -92,8 +96,8 @@ const couponText = computed(() => props.draft.couponId?.trim() || null)
 
 const sentences = computed(() => {
   const list = []
-  const from = formatDate(props.draft.startDate)
-  const to = formatDate(props.draft.endDate)
+  const from = formatWithTime(props.draft.startDate, props.draft.startTime, DEFAULT_START_TIME)
+  const to = formatWithTime(props.draft.endDate, props.draft.endTime, DEFAULT_END_TIME)
   if (name.value && discountText.value) {
     list.push({
       key: 'rule',
@@ -176,6 +180,26 @@ const sentences = computed(() => {
     list.push({ key: 'period', parts: [{ text: 'Valid from ' }, { text: from, bold: true }, { text: '.' }] })
   } else if (to) {
     list.push({ key: 'period', parts: [{ text: 'Valid until ' }, { text: to, bold: true }, { text: '.' }] })
+  }
+
+  if (hasPause(props.draft)) {
+    const pauseFrom = formatWithTime(props.draft.pauseStart, props.draft.pauseStartTime, DEFAULT_START_TIME)
+    const pauseTo = formatWithTime(props.draft.pauseEnd, props.draft.pauseEndTime, DEFAULT_END_TIME)
+    list.push(
+      pausesWholePeriod(props.draft)
+        ? {
+            key: 'pause',
+            highlight: true,
+            parts: [
+              { text: 'Paused for the whole time, ' },
+              { text: pauseFrom, bold: true },
+              { text: ' – ' },
+              { text: pauseTo, bold: true },
+              { text: ': the promotion will not apply at any point.' },
+            ],
+          }
+        : { key: 'pause', parts: [{ text: 'Paused ' }, { text: pauseFrom, bold: true }, { text: ' – ' }, { text: pauseTo, bold: true }, { text: '.' }] },
+    )
   }
 
   if (couponText.value) {

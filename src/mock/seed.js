@@ -389,3 +389,18 @@ promotions.push(
     createdAt: '2026-02-20T09:00:00Z', updatedAt: '2026-11-02T10:15:00Z',
   },
 )
+
+promotions.push(
+  {
+    ...structuredClone(endedTemplate), id: 'promo-pausable', name: 'Winter Care Week — 15% off', status: 'active',
+    startDate: '2026-12-01', startTime: '08:00', endDate: '2027-02-28', endTime: '20:00', couponId: 'WINTER15',
+    pauseScheduled: false, pauseStart: null, pauseEnd: null,
+    createdAt: '2026-11-25T09:00:00Z', updatedAt: '2026-11-25T09:00:00Z',
+  },
+  {
+    ...structuredClone(endedTemplate), id: 'promo-paused-window', name: 'Vitamin Boost — paused until January', status: 'paused',
+    startDate: '2026-12-01', startTime: '00:00', endDate: '2027-03-31', endTime: '23:59', couponId: 'VITBOOST',
+    pauseScheduled: true, pauseStart: '2026-12-05', pauseStartTime: '10:00', pauseEnd: '2027-01-10', pauseEndTime: '18:00',
+    createdAt: '2026-11-25T09:00:00Z', updatedAt: '2026-12-05T10:00:00Z',
+  },
+)
