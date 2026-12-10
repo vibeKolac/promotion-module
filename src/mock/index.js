@@ -70,6 +70,12 @@ export function installMock() {
     return item ? [200, item] : [404, { error: 'Not found' }]
   })
 
+  mock.onPost('/api/promotions/restore').reply(config => {
+    const rules = JSON.parse(config.data)
+    db.promotions.push(...rules)
+    return [200, rules]
+  })
+
   mock.onPost('/api/promotions').reply(config => {
     const body = JSON.parse(config.data)
     const item = { ...body, id: uuid(), createdAt: now(), updatedAt: now() }

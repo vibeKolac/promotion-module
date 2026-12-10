@@ -97,56 +97,13 @@
         <v-tab v-if="!uxTestVariant" value="archived">Archived <v-chip size="x-small" class="ml-2 tab-count">{{ archivedItems.length }}</v-chip></v-tab>
       </v-tabs>
 
-    <!-- Bulk actions toolbar -->
-    <v-card
-      v-if="selected.length && !serbiaMode"
-      border
-      elevation="0"
-      class="pa-3 mb-3 bulk-toolbar"
-    >
-      <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px">
-        <div class="d-flex align-center" style="gap: 8px">
-          <v-icon color="green-darken-2" size="20">mdi-check-circle</v-icon>
-          <span class="font-weight-medium text-green-darken-2">{{ selected.length }} rule{{ selected.length > 1 ? 's' : '' }} selected</span>
-          <v-btn variant="text" size="small" color="green-darken-2" @click="selected = []">
-            <v-icon size="16" class="mr-1">mdi-close</v-icon>Clear
-          </v-btn>
-        </div>
-        <div class="d-flex align-center flex-wrap" style="gap: 8px">
-          <template v-if="activeTab !== 'ended' && activeTab !== 'archived'">
-            <v-btn
-              v-if="activeTab === 'draft' || activeTab === 'paused'"
-              size="small"
-              color="success"
-              @click="bulkActivate"
-            >
-              <v-icon size="16" class="mr-1">mdi-lightning-bolt-outline</v-icon>Activate
-            </v-btn>
-            <v-btn
-              v-if="activeTab === 'active' && !serbiaMode"
-              size="small"
-              variant="outlined"
-              color="warning"
-              @click="bulkPause"
-            >
-              <v-icon size="16" class="mr-1">mdi-pause</v-icon>Pause
-            </v-btn>
-          </template>
-          <v-btn v-if="activeTab === 'active'" size="small" variant="outlined" color="error" @click="openBulkEnd">
-            <v-icon size="16" class="mr-1">mdi-stop-circle-outline</v-icon>End
-          </v-btn>
-          <v-btn v-if="!uxTestMode" size="small" variant="outlined" @click="bulkDuplicate">
-            <v-icon size="16" class="mr-1">mdi-content-copy</v-icon>Duplicate
-          </v-btn>
-          <v-btn v-if="activeTab === 'draft'" size="small" variant="outlined" color="error" @click="openBulkDelete">
-            <v-icon size="16" class="mr-1">mdi-delete</v-icon>Delete
-          </v-btn>
-          <v-btn v-if="activeTab === 'ended' && !serbiaMode" size="small" variant="outlined" @click="openBulkArchive">
-            <v-icon size="16" class="mr-1">mdi-archive-outline</v-icon>Archive
-          </v-btn>
-        </div>
-      </div>
-    </v-card>
+    <PromotionBulkActions
+      :items="selectedRules"
+      :tab="activeTab"
+      :allow-duplicate="!uxTestMode"
+      @completed="selected = []"
+      @clear="selected = []"
+    />
 
     <!-- Draft tab banner -->
     <v-alert v-if="activeTab === 'draft'" color="grey" variant="tonal" density="compact" class="mb-3" icon="mdi-pencil-outline">
@@ -171,7 +128,7 @@
         :items="tabItems"
         :loading="store.loading"
         item-value="id"
-        :show-select="activeTab !== 'archived' && !serbiaMode"
+        :show-select="!['all', 'archived'].includes(activeTab)"
         hover
         class="rules-table"
       >
@@ -405,12 +362,6 @@
         This action cannot be undone. The rule <strong>{{ deletingItem?.name }}</strong> will be permanently deleted.
       </template>
     </ConfirmModal>
-    <ConfirmModal ref="bulkDeleteModal" confirm-text="Delete" confirm-color="error" :loading="store.loading">
-      <template #header>Delete {{ selected.length }} rule{{ selected.length > 1 ? 's' : '' }}?</template>
-      <template #body>
-        This action cannot be undone. The selected {{ selected.length }} rule{{ selected.length > 1 ? 's' : '' }} will be permanently deleted.
-      </template>
-    </ConfirmModal>
     <ConfirmModal ref="archiveModal" confirm-text="Archive" confirm-color="primary" :loading="archiving">
       <template #header>Archive promotion rule?</template>
       <template #body>
@@ -429,22 +380,10 @@
         The pause of <strong>{{ resumingItem?.name }}</strong> will end now ({{ pauseNowLabel }}) and the rule will apply again. The pause end is set to now.
       </template>
     </ConfirmModal>
-    <ConfirmModal ref="bulkArchiveModal" confirm-text="Archive" confirm-color="primary" :loading="store.loading">
-      <template #header>Archive {{ selected.length }} rule{{ selected.length > 1 ? 's' : '' }}?</template>
-      <template #body>
-        The selected {{ selected.length }} rule{{ selected.length > 1 ? 's' : '' }} will move to the Archived tab and be hidden from all other views. This can't be undone here.
-      </template>
-    </ConfirmModal>
     <ConfirmModal ref="endModal" confirm-text="End" confirm-color="error" :loading="ending">
       <template #header>End promotion rule?</template>
       <template #body>
         This action cannot be undone. <strong>{{ endingItem?.name }}</strong>'s end date will be automatically changed to today.
-      </template>
-    </ConfirmModal>
-    <ConfirmModal ref="bulkEndModal" confirm-text="End" confirm-color="error" :loading="store.loading">
-      <template #header>End {{ selected.length }} rule{{ selected.length > 1 ? 's' : '' }}?</template>
-      <template #body>
-        This action cannot be undone. The end date of the selected {{ selected.length }} rule{{ selected.length > 1 ? 's' : '' }} will be automatically changed to today.
       </template>
     </ConfirmModal>
     <ColumnSelectDialog
@@ -608,6 +547,7 @@ import PromotionFilterBuilder from './PromotionFilterBuilder.vue'
 import SavedFilterFormDialog from './SavedFilterFormDialog.vue'
 import SavedFilterSelectDialog from './SavedFilterSelectDialog.vue'
 import { useSavedFilters, SHAREABLE_GROUPS, CURRENT_USER } from '../../composables/useSavedFilters'
+import PromotionBulkActions from './PromotionBulkActions.vue'
 import { DEFAULT_END_TIME, formatDateTime, formatRuleEnd, nowParts } from '../../utils/ruleDateTime.js'
 import { isConditionComplete, matchesConditions } from '../../utils/promotionFilters'
 import ConflictBadge from './ConflictBadge.vue'
@@ -727,18 +667,16 @@ const filtersOpen = ref(false)
 const conditions = ref([])
 const appliedConditions = computed(() => conditions.value.filter(isConditionComplete))
 const deleteModal = ref(null)
-const bulkDeleteModal = ref(null)
 const deletingItem = ref(null)
 const deleting = ref(false)
 const archiveModal = ref(null)
-const bulkArchiveModal = ref(null)
 const archivingItem = ref(null)
 const archiving = ref(false)
 const endModal = ref(null)
-const bulkEndModal = ref(null)
 const endingItem = ref(null)
 const ending = ref(false)
 const selected = ref([])
+const selectedRules = computed(() => store.items.filter(r => selected.value.includes(r.id)))
 
 watch(activeTab, () => {
   selected.value = []
@@ -1109,72 +1047,6 @@ async function duplicateRule(id) {
   await store.duplicate(id)
   activeTab.value = 'draft'
   duplicateSnack.value = true
-}
-
-async function bulkActivate() {
-  const today = new Date().toISOString().split('T')[0]
-  const ids = selected.value
-  const scheduledIds = ids.filter(id => {
-    const item = store.items.find(i => i.id === id)
-    return item?.startDate && item.startDate > today
-  })
-  const activeIds = ids.filter(id => !scheduledIds.includes(id))
-  if (scheduledIds.length) await store.bulkUpdateStatus(scheduledIds, 'scheduled')
-  if (activeIds.length) await store.bulkUpdateStatus(activeIds, 'active')
-  bulkSnackText.value = `${ids.length} rule${ids.length > 1 ? 's' : ''} activated`
-  selected.value = []
-  activeTab.value = 'active'
-  bulkSnack.value = true
-}
-
-async function bulkPause() {
-  await store.bulkUpdateStatus(selected.value, 'paused')
-  bulkSnackText.value = `${selected.value.length} rule${selected.value.length > 1 ? 's' : ''} paused`
-  selected.value = []
-  activeTab.value = 'paused'
-  bulkSnack.value = true
-}
-
-async function bulkDuplicate() {
-  const count = selected.value.length
-  await store.bulkDuplicate(selected.value)
-  bulkSnackText.value = `${count} rule${count > 1 ? 's' : ''} duplicated — added to Draft tab`
-  selected.value = []
-  activeTab.value = 'draft'
-  bulkSnack.value = true
-}
-
-async function openBulkDelete() {
-  const confirmed = await bulkDeleteModal.value.open()
-  if (!confirmed) return
-  const count = selected.value.length
-  await store.bulkRemove(selected.value)
-  bulkSnackText.value = `${count} rule${count > 1 ? 's' : ''} deleted`
-  selected.value = []
-  bulkSnack.value = true
-}
-
-async function openBulkEnd() {
-  const confirmed = await bulkEndModal.value.open()
-  if (!confirmed) return
-  const count = selected.value.length
-  const today = new Date().toISOString().split('T')[0]
-  await store.bulkUpdateStatus(selected.value, 'ended', { endDate: today })
-  bulkSnackText.value = `${count} rule${count > 1 ? 's' : ''} ended`
-  selected.value = []
-  activeTab.value = 'ended'
-  bulkSnack.value = true
-}
-
-async function openBulkArchive() {
-  const confirmed = await bulkArchiveModal.value.open()
-  if (!confirmed) return
-  const count = selected.value.length
-  await store.bulkUpdateStatus(selected.value, 'archived')
-  bulkSnackText.value = `${count} rule${count > 1 ? 's' : ''} archived`
-  selected.value = []
-  activeTab.value = 'archived'
-  bulkSnack.value = true
 }
 </script>
 

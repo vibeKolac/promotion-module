@@ -174,6 +174,7 @@ export const usePromotionsStore = defineStore('promotions', () => {
   async function bulkDuplicate(ids) {
     loading.value = true
     error.value = null
+    const created = []
     try {
       for (const id of ids) {
         const source = items.value.find(i => i.id === id)
@@ -185,7 +186,9 @@ export const usePromotionsStore = defineStore('promotions', () => {
           status: 'draft',
         })
         items.value.push(data)
+        created.push(data)
       }
+      return created
     } catch (err) {
       error.value = err.message
       throw err
@@ -208,6 +211,11 @@ export const usePromotionsStore = defineStore('promotions', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  async function restoreMany(rules) {
+    const { data } = await axios.post('/api/promotions/restore', rules)
+    items.value.push(...data)
   }
 
   async function updateMany(updates) {
@@ -245,5 +253,5 @@ export const usePromotionsStore = defineStore('promotions', () => {
     }
   }
 
-  return { items, loading, error, formDraft, fetchAll, fetchOne, create, update, remove, updateStatus, duplicate, resetDraft, bulkUpdateConditions, bulkUpdateStatus, bulkDuplicate, bulkRemove, importFromCSV, updateMany }
+  return { items, loading, error, formDraft, fetchAll, fetchOne, create, update, remove, updateStatus, duplicate, restoreMany, resetDraft, bulkUpdateConditions, bulkUpdateStatus, bulkDuplicate, bulkRemove, importFromCSV, updateMany }
 })
