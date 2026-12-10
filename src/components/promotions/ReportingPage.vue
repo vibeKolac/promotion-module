@@ -7,7 +7,7 @@
       <h1 class="text-h5 font-weight-bold">Reporting</h1>
     </ContentHeader>
 
-    <v-alert color="grey" variant="tonal" density="compact" class="mb-4" icon="mdi-chart-bar">
+    <v-alert v-if="!serbiaMode" color="grey" variant="tonal" density="compact" class="mb-4" icon="mdi-chart-bar">
       Basic reporting is available here. For more detail, check the
       <a href="#" class="text-decoration-underline">Power BI report</a>.
     </v-alert>
@@ -25,6 +25,7 @@
     <!-- Filter row -->
     <div class="d-flex align-center flex-wrap filter-row">
       <v-select
+        v-if="!serbiaMode"
         v-model="typeFilter"
         :items="typeFilterItems"
         item-title="label"
@@ -94,8 +95,52 @@
         :row-props="() => ({ style: 'cursor: pointer' })"
         item-value="id"
         hover
+        class="rules-table"
         @click:row="openDetail"
       >
+        <template v-if="serbiaMode && !mobile" #top>
+          <div class="d-flex align-center">
+            <v-tooltip location="bottom" text="Choose columns">
+              <template #activator="{ props: tipProps }">
+                <v-btn
+                  v-bind="tipProps"
+                  icon="mdi-view-column-outline"
+                  variant="plain"
+                  aria-label="Choose columns"
+                  data-testid="choose-columns"
+                  @click="columnDialogOpen = true"
+                />
+              </template>
+            </v-tooltip>
+          </div>
+        </template>
+
+        <template #item.name="{ item }">
+          <RouterLink :to="`${basePath}/promotions/reporting/${item.id}`" class="rule-name-link font-weight-medium" @click.stop>{{ item.name }}</RouterLink>
+        </template>
+
+        <template #item.status="{ item }">
+          <StatusBadge :status="item.status" class="status-pill" />
+        </template>
+
+        <template #item.startDate="{ item }">
+          <span>{{ formatDate(item.startDate) }}</span>
+        </template>
+
+        <template #item.endDate="{ item }">
+          <span>{{ formatDate(item.endDate) }}</span>
+        </template>
+
+        <template #item.couponId="{ item }">
+          <span v-if="item.couponId">{{ item.couponId }}</span>
+          <span v-else class="text-medium-emphasis">—</span>
+        </template>
+
+        <template #item.erpId="{ item }">
+          <span v-if="item.erpId">{{ item.erpId }}</span>
+          <span v-else class="text-medium-emphasis">—</span>
+        </template>
+
         <template #item.type="{ item }">
           <span class="text-medium-emphasis text-capitalize">{{ item.type.replace('_', ' ') }}</span>
         </template>
@@ -119,24 +164,46 @@
         </template>
       </v-data-table>
     </v-card>
+
+    <ColumnSelectDialog
+      v-model="columnDialogOpen"
+      :columns="selectableHeaders"
+      :selected="selectedSelectableKeys"
+      @submit="applyColumns"
+    />
   </v-container>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useDisplay } from 'vuetify'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
+import StatusBadge from '../shared/StatusBadge.vue'
+import ColumnSelectDialog from '../_common/ColumnSelectDialog.vue'
+import { useColumnSelect } from '../../composables/useColumnSelect'
 
 const store = usePromotionsStore()
 const { mobile } = useDisplay()
 const router = useRouter()
+const route = useRoute()
+const serbiaMode = computed(() => route.path.startsWith('/serbia'))
+const basePath = computed(() => serbiaMode.value ? '/serbia' : '')
+
+const reportItems = computed(() =>
+  serbiaMode.value ? store.items.filter(r => r.type === 'discount' && r.status !== 'draft') : store.items
+)
 
 function openDetail(_, { item }) {
-  router.push(`/promotions/reporting/${item.id}`)
+  router.push(`${basePath.value}/promotions/reporting/${item.id}`)
+}
+
+function formatDate(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleDateString('en-GB')
 }
 
 // ── Filter state ──────────────────────────────────────────────────────────────
@@ -152,10 +219,10 @@ const TYPE_LABELS = { discount: 'Discount', gift: 'Gift', multi_buy: 'Multi-buy'
 const STATUS_LABELS = { active: 'Active', scheduled: 'Scheduled', paused: 'Paused', draft: 'Draft', ended: 'Ended' }
 
 const typeFilterItems = computed(() =>
-  [...new Set(store.items.map(r => r.type))].sort().map(t => ({ label: TYPE_LABELS[t] ?? t, value: t }))
+  [...new Set(reportItems.value.map(r => r.type))].sort().map(t => ({ label: TYPE_LABELS[t] ?? t, value: t }))
 )
 const statusFilterItems = computed(() =>
-  [...new Set(store.items.map(r => r.status))].sort().map(s => ({ label: STATUS_LABELS[s] ?? s, value: s }))
+  [...new Set(reportItems.value.map(r => r.status))].sort().map(s => ({ label: STATUS_LABELS[s] ?? s, value: s }))
 )
 const dateFilterItems = [
   { value: 'any',     title: 'Any date' },
@@ -167,7 +234,7 @@ const dateFilterItems = [
 
 const createdByFilterItems = computed(() => [
   { value: '', title: 'All creators' },
-  ...[...new Set(store.items.map(r => r.createdBy).filter(Boolean))].sort()
+  ...[...new Set(reportItems.value.map(r => r.createdBy).filter(Boolean))].sort()
     .map(c => ({ value: c, title: c })),
 ])
 
@@ -192,7 +259,7 @@ function clearFilters() {
 
 // ── Filtered items ────────────────────────────────────────────────────────────
 const filteredItems = computed(() => {
-  let result = [...store.items]
+  let result = [...reportItems.value]
   if (search.value.trim()) {
     const q = search.value.toLowerCase()
     result = result.filter(r => r.name.toLowerCase().includes(q))
@@ -220,7 +287,19 @@ const filteredItems = computed(() => {
   return result
 })
 
-const headers = computed(() => [
+const allHeaders = computed(() => serbiaMode.value ? [
+  { title: 'Name', key: 'name', sortable: true, hiddenForColumnSelect: true },
+  ...(mobile.value ? [] : [
+    { title: 'Status', key: 'status' },
+    { title: 'Created by', key: 'createdBy' },
+    { title: 'Coupon code', key: 'couponId' },
+    { title: 'ERP promotion ID', key: 'erpId' },
+    { title: 'Starts', key: 'startDate' },
+    { title: 'Ends', key: 'endDate' },
+  ]),
+  { title: 'Usages', key: 'usageCount', sortable: true },
+  { title: 'Completed orders', key: 'completedOrders', sortable: true },
+] : [
   { title: 'Name', key: 'name', sortable: true },
   { title: 'Type', key: 'type' },
   { title: 'Usages', key: 'usageCount', sortable: true },
@@ -230,12 +309,26 @@ const headers = computed(() => [
   ]),
 ])
 
+const columnDialogOpen = ref(false)
+const { selectableHeaders, visibleHeaders: headers, selectedSelectableKeys, applyColumns } = useColumnSelect({
+  storageKey: computed(() => `promotion-reporting${basePath.value}_columns`),
+  headers: allHeaders,
+})
+
 onMounted(async () => {
   await store.fetchAll()
 })
 </script>
 
 <style scoped>
+.rule-name-link {
+  color: inherit;
+  text-decoration: none;
+}
+.rule-name-link:hover {
+  color: rgb(var(--v-theme-primary));
+  text-decoration: underline;
+}
 
 .filter-row {
   gap: 16px;

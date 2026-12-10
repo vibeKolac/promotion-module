@@ -97,7 +97,9 @@ const basePath = computed(() => props.uxTestMode ? '/uxtest' : props.serbiaMode 
 
 const coreNavItems = computed(() => [
   { to: `${basePath.value}/promotions`, icon: 'mdi-tag-multiple', title: 'Promotion Rules' },
-  ...(props.serbiaMode ? [] : [
+  ...(props.serbiaMode ? [
+    { to: `${basePath.value}/promotions/reporting`, icon: 'mdi-chart-bar', title: 'Reporting' },
+  ] : [
     { to: `${basePath.value}/templates-presets`, icon: 'mdi-file-document-outline', title: 'Templates & Presets' },
     { to: `${basePath.value}/stacking-groups`, icon: 'mdi-layers', title: 'Priority & grouping', autoDisabled: settings.prioritizationMode === 'automatic' },
   ]),

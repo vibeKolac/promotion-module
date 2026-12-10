@@ -6,7 +6,7 @@
     <ContentHeader>
       <h1 class="text-h5 font-weight-bold">{{ promotion?.name ?? 'Rule detail' }}</h1>
       <template #right>
-        <v-btn variant="outlined" to="/promotions/reporting">Back to reporting</v-btn>
+        <v-btn variant="outlined" :to="`${basePath}/promotions/reporting`">Back to reporting</v-btn>
       </template>
     </ContentHeader>
 
@@ -26,6 +26,12 @@
           <div class="text-h6 font-weight-bold text-success">
             {{ promotion?.completedOrders?.toLocaleString() ?? '—' }}
           </div>
+        </v-card>
+      </v-col>
+      <v-col v-if="serbiaMode" cols="6" sm="3">
+        <v-card border elevation="0" class="pa-4">
+          <div class="text-caption text-medium-emphasis mb-1">Total discount</div>
+          <div class="text-h6 font-weight-bold text-success">{{ totalDiscount }}</div>
         </v-card>
       </v-col>
     </v-row>
@@ -78,6 +84,7 @@
         :loading="loading"
         item-value="orderIncrementId"
         hover
+        class="rules-table"
       >
         <template #item.discountAmount="{ item }">
           <span v-if="item.discountAmount">{{ item.discountAmount.toFixed(2) }}</span>
@@ -138,6 +145,8 @@ import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
 
 const route = useRoute()
+const serbiaMode = computed(() => route.path.startsWith('/serbia'))
+const basePath = computed(() => serbiaMode.value ? '/serbia' : '')
 const store = usePromotionsStore()
 const { mobile } = useDisplay()
 
@@ -205,7 +214,30 @@ const filteredOrders = computed(() => {
   return result
 })
 
-const headers = [
+const totalDiscount = computed(() =>
+  orders.value.reduce((sum, o) => sum + (o.ruleDiscount ?? 0), 0).toFixed(2)
+)
+
+const headers = computed(() => serbiaMode.value ? serbiaHeaders : allHeaders)
+
+const serbiaHeaders = [
+  { title: 'Order Increment Id', key: 'orderIncrementId', sortable: true },
+  { title: 'Customer Name', key: 'customerName' },
+  { title: 'Order Created Date', key: 'orderCreatedDate', sortable: true },
+  { title: 'Order Shipment Date', key: 'orderShipmentDate', sortable: true },
+  { title: 'Order Close Date', key: 'orderCloseDate', sortable: true },
+  { title: 'Row Total Incl Tax', key: 'rowTotalInclTax', sortable: true },
+  { title: 'Quantity', key: 'quantity', sortable: true },
+  { title: 'Discount Amount', key: 'discountAmount', sortable: true },
+  { title: 'Row Total Incl Tax After Discount', key: 'rowTotalInclTaxAfterDiscount', sortable: true },
+  { title: 'Order Grand Total', key: 'orderGrandTotal', sortable: true },
+  { title: 'ERP Voucher Id', key: 'voucherId' },
+  { title: 'Rule Usage', key: 'ruleUsage', sortable: true },
+  { title: 'Rule Discount', key: 'ruleDiscount', sortable: true },
+  { title: 'Rule Coupon Code', key: 'ruleCouponCode' },
+]
+
+const allHeaders = [
   { title: 'Order Type', key: 'orderType' },
   { title: 'Order Increment Id', key: 'orderIncrementId', sortable: true },
   { title: 'Customer Name', key: 'customerName' },

@@ -25,6 +25,18 @@ const coreChildren = (base = '') => [
     meta: { breadcrumbs: [promotionsCrumb(base)] },
     component: () => import('../components/promotions/PromotionForm.vue'),
   },
+  ...(base === '/serbia' ? [
+    {
+      path: 'promotions/reporting',
+      meta: { breadcrumbs: [promotionsDisabled, { title: 'Reporting', disabled: true }] },
+      component: () => import('../components/promotions/ReportingPage.vue'),
+    },
+    {
+      path: 'promotions/reporting/:id',
+      meta: { breadcrumbs: [promotionsCrumb(base), { title: 'Reporting', to: `${base}/promotions/reporting` }] },
+      component: () => import('../components/promotions/ReportingDetailPage.vue'),
+    },
+  ] : []),
   {
     path: 'stacking-groups',
     meta: { breadcrumbs: [promotionsDisabled, { title: 'Priority & grouping', disabled: true }] },
