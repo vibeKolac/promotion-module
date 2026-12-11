@@ -98,9 +98,9 @@
         class="rules-table"
         @click:row="openDetail"
       >
-        <template v-if="serbiaMode && !mobile" #top>
-          <div class="d-flex align-center">
-            <v-tooltip location="bottom" text="Choose columns">
+        <template #top>
+          <div class="d-flex align-center flex-wrap">
+            <v-tooltip v-if="serbiaMode && !mobile" location="bottom" text="Choose columns">
               <template #activator="{ props: tipProps }">
                 <v-btn
                   v-bind="tipProps"
@@ -112,6 +112,7 @@
                 />
               </template>
             </v-tooltip>
+            <CsvExportButton filename="promotion-reporting.csv" :columns="allHeaders" :rows="filteredItems" />
           </div>
         </template>
 
@@ -191,6 +192,7 @@ import { useRouter, useRoute } from 'vue-router'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
 import HelpTooltip from '../_common/HelpTooltip.vue'
+import CsvExportButton from './CsvExportButton.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
 import StatusBadge from '../shared/StatusBadge.vue'

@@ -77,7 +77,11 @@
 
     <!-- Orders table -->
     <v-card border elevation="0">
-      <div class="text-body-1 font-weight-bold pa-4 pb-0">Order detail</div>
+      <div class="d-flex align-center flex-wrap pa-4 pb-0">
+        <div class="text-body-1 font-weight-bold">Order detail</div>
+        <v-spacer />
+        <CsvExportButton :filename="`${promotion?.name ?? 'promotion'}-orders.csv`" :columns="headers" :rows="filteredOrders" />
+      </div>
       <v-data-table
         :headers="headers"
         :items="filteredOrders"
@@ -140,6 +144,7 @@ import { useDisplay } from 'vuetify'
 import axios from 'axios'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
+import CsvExportButton from './CsvExportButton.vue'
 import DatePicker from '../_common/DatePicker.vue'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
