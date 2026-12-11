@@ -293,6 +293,12 @@
               />
             </v-col>
           </v-row>
+          <UsageLimitsSection
+            v-model:enabled="draft.usageLimitsEnabled"
+            v-model:per-customer="draft.maxUsagePerCustomer"
+            v-model:per-rule="draft.maxUsagePerRule"
+            :show-per-customer="!serbiaMode && draft.type === 'discount'"
+          />
         </v-card>
 
         <!-- Step Discount configuration (green) -->
@@ -363,6 +369,12 @@
             :max-steps="draft.stepMaxSteps || null"
           />
 
+          <UsageLimitsSection
+            v-model:enabled="draft.usageLimitsEnabled"
+            v-model:per-customer="draft.maxUsagePerCustomer"
+            v-model:per-rule="draft.maxUsagePerRule"
+            :show-per-customer="!serbiaMode && draft.type === 'discount'"
+          />
         </v-card>
 
         <!-- Multi-buy configuration (blue) -->
@@ -414,6 +426,12 @@
               <v-icon size="14" class="ml-1">mdi-open-in-new</v-icon>
             </a>
           </div>
+          <UsageLimitsSection
+            v-model:enabled="draft.usageLimitsEnabled"
+            v-model:per-customer="draft.maxUsagePerCustomer"
+            v-model:per-rule="draft.maxUsagePerRule"
+            :show-per-customer="!serbiaMode && draft.type === 'discount'"
+          />
         </v-card>
 
         <!-- Gift trigger configuration (purple) -->
@@ -470,6 +488,12 @@
           </div>
           <GiftItemsSection v-model="draft.gifts" />
           <ConflictWarningBanner :conflicts="giftConflicts" />
+          <UsageLimitsSection
+            v-model:enabled="draft.usageLimitsEnabled"
+            v-model:per-customer="draft.maxUsagePerCustomer"
+            v-model:per-rule="draft.maxUsagePerRule"
+            :show-per-customer="!serbiaMode && draft.type === 'discount'"
+          />
         </v-card>
 
         <!-- Conditions -->
@@ -662,42 +686,6 @@
                 </div>
               </v-col>
             </v-row>
-          </template>
-        </v-card>
-
-        <v-card v-if="!serbiaMode" border elevation="0" class="pa-5 mb-4 mt-6">
-          <div class="d-flex align-center mb-1">
-            <div class="text-body-1 font-weight-bold">Usage limits</div>
-            <HelpTooltip text="Cap how many times this rule can fire. Per-customer limit prevents one shopper from using the same discount repeatedly. Total cap protects budget across all customers." class="ml-1" />
-            <v-spacer />
-            <v-switch v-model="draft.usageLimitsEnabled" density="compact" hide-details color="primary" />
-          </div>
-          <p class="text-caption text-medium-emphasis" :class="draft.usageLimitsEnabled ? 'mb-4' : 'mb-0'">
-            Restrict how many times this rule can be applied.
-          </p>
-          <template v-if="draft.usageLimitsEnabled">
-            <v-text-field
-              v-if="draft.type === 'discount'"
-              v-model.number="draft.maxUsagePerCustomer"
-              label="Max usages per customer"
-              type="number"
-              min="1"
-              variant="outlined"
-              density="compact"
-              hide-details
-              class="mb-3"
-              placeholder="Unlimited"
-            />
-            <v-text-field
-              v-model.number="draft.maxUsagePerRule"
-              label="Max usages per rule (total)"
-              type="number"
-              min="1"
-              variant="outlined"
-              density="compact"
-              hide-details
-              placeholder="Unlimited"
-            />
           </template>
         </v-card>
 
@@ -1081,6 +1069,7 @@ import { v4 as uuid } from 'uuid'
 import ReachEstimateBar from './ReachEstimateBar.vue'
 import StepDiscountEditor from './StepDiscountEditor.vue'
 import GiftItemsSection from './GiftItemsSection.vue'
+import UsageLimitsSection from './UsageLimitsSection.vue'
 import ConflictWarningBanner from './ConflictWarningBanner.vue'
 import RuleLivePreview from './RuleLivePreview.vue'
 import StorefrontPreview from './StorefrontPreview.vue'

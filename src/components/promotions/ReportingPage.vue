@@ -159,6 +159,16 @@
           <span class="text-caption text-medium-emphasis">{{ item.createdBy ?? '—' }}</span>
         </template>
 
+        <template #header.usageCount="{ column }">
+          <span>{{ column.title }}</span>
+          <HelpTooltip text="How many times the rule was applied in created orders. Cancelled orders are included, so this can be higher than Completed orders." class="ml-1" />
+        </template>
+
+        <template #header.completedOrders="{ column }">
+          <span>{{ column.title }}</span>
+          <HelpTooltip text="Orders that used the rule and were completed. Cancelled orders are not included." class="ml-1" />
+        </template>
+
         <template #no-data>
           <div class="text-center pa-8 text-medium-emphasis">No promotion rules match the current filters</div>
         </template>
@@ -180,6 +190,7 @@ import { useDisplay } from 'vuetify'
 import { useRouter, useRoute } from 'vue-router'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
+import HelpTooltip from '../_common/HelpTooltip.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
 import StatusBadge from '../shared/StatusBadge.vue'
