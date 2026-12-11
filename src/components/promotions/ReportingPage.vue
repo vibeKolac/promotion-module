@@ -112,7 +112,7 @@
                 />
               </template>
             </v-tooltip>
-            <CsvExportButton filename="promotion-reporting.csv" :columns="allHeaders" :rows="filteredItems" />
+            <CsvExportButton filename="promotion-reporting.csv" :columns="allHeaders.filter(h => h.key !== 'actions')" :rows="filteredItems" />
           </div>
         </template>
 
@@ -154,6 +154,21 @@
         <template #item.completedOrders="{ item }">
           <span v-if="item.completedOrders !== undefined">{{ item.completedOrders.toLocaleString() }}</span>
           <span v-else class="text-medium-emphasis">—</span>
+        </template>
+
+        <template #item.actions="{ item }">
+          <div class="d-flex align-center justify-end">
+            <v-btn
+              icon="mdi-eye-outline"
+              variant="text"
+              size="small"
+              color="medium-emphasis"
+              aria-label="View report"
+              data-testid="view-report-btn"
+              :to="`${basePath}/promotions/reporting/${item.id}`"
+              @click.stop
+            />
+          </div>
         </template>
 
         <template #item.createdBy="{ item }">
@@ -312,6 +327,7 @@ const allHeaders = computed(() => serbiaMode.value ? [
   ]),
   { title: 'Usages', key: 'usageCount', sortable: true },
   { title: 'Completed orders', key: 'completedOrders', sortable: true },
+  { title: '', key: 'actions', sortable: false, width: 60, hiddenForColumnSelect: true },
 ] : [
   { title: 'Name', key: 'name', sortable: true },
   { title: 'Type', key: 'type' },
@@ -320,6 +336,7 @@ const allHeaders = computed(() => serbiaMode.value ? [
   ...(mobile.value ? [] : [
     { title: 'Created by', key: 'createdBy' },
   ]),
+  { title: '', key: 'actions', sortable: false, width: 60 },
 ])
 
 const columnDialogOpen = ref(false)
