@@ -122,6 +122,11 @@
           <RouterLink :to="`${basePath}/promotions/reporting/${item.id}`" class="rule-name-link font-weight-medium" @click.stop>{{ item.name }}</RouterLink>
         </template>
 
+        <template #item.discountType="{ item }">
+          <span v-if="item.discountType">{{ item.discountType }}</span>
+          <span v-else class="text-medium-emphasis">—</span>
+        </template>
+
         <template #item.status="{ item }">
           {{ STATUS_LABELS[item.status] ?? item.status }}
         </template>
@@ -233,8 +238,11 @@ const serbiaMode = computed(() => route.path.startsWith('/serbia'))
 const basePath = computed(() => serbiaMode.value ? '/serbia' : '')
 
 const REPORTED_STATUSES = ['active', 'scheduled', 'ended']
+const DISCOUNT_TYPE_LABELS = { PERCENT: 'Percentage', FIXED: 'Fixed amount' }
 const reportItems = computed(() =>
-  store.items.filter(r => REPORTED_STATUSES.includes(r.status) && (!serbiaMode.value || r.type === 'discount'))
+  store.items
+    .filter(r => REPORTED_STATUSES.includes(r.status) && (!serbiaMode.value || r.type === 'discount'))
+    .map(r => ({ ...r, discountType: r.type === 'discount' ? DISCOUNT_TYPE_LABELS[r.amountType] ?? '' : '' }))
 )
 
 function openDetail(_, { item }) {
@@ -339,6 +347,7 @@ const allHeaders = computed(() => serbiaMode.value ? [
   { title: 'Name', key: 'name', sortable: true, hiddenForColumnSelect: true },
   ...(mobile.value ? [] : [
     { title: 'Status', key: 'status', sortable: true },
+    { title: 'Discount type', key: 'discountType', sortable: true },
     { title: 'Created by', key: 'createdBy', sortable: true },
     { title: 'Coupon code', key: 'couponId', sortable: true },
     { title: 'ERP promotion ID', key: 'erpId', sortable: true },
@@ -351,6 +360,7 @@ const allHeaders = computed(() => serbiaMode.value ? [
 ] : [
   { title: 'Name', key: 'name', sortable: true },
   { title: 'Type', key: 'type', sortable: true },
+  { title: 'Discount type', key: 'discountType', sortable: true },
   { title: 'Usages', key: 'usageCount', sortable: true },
   { title: 'Completed Orders', key: 'completedOrders', sortable: true },
   ...(mobile.value ? [] : [
