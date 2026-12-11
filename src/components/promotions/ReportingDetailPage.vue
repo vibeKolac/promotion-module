@@ -14,7 +14,10 @@
     <v-row class="mb-4">
       <v-col cols="6" sm="3">
         <v-card border elevation="0" class="pa-4">
-          <div class="text-caption text-medium-emphasis mb-1">Total usages</div>
+          <div class="text-caption text-medium-emphasis mb-1">
+            Total usages
+            <HelpTooltip class="ml-1" text="How many times the rule was applied in created orders. Cancelled orders are included, so this can be higher than Completed orders." />
+          </div>
           <div class="text-h6 font-weight-bold text-success">
             {{ promotion?.usageCount?.toLocaleString() ?? '—' }}
           </div>
@@ -22,7 +25,10 @@
       </v-col>
       <v-col cols="6" sm="3">
         <v-card border elevation="0" class="pa-4">
-          <div class="text-caption text-medium-emphasis mb-1">Completed orders</div>
+          <div class="text-caption text-medium-emphasis mb-1">
+            Completed orders
+            <HelpTooltip class="ml-1" text="Orders that used the rule and were completed. Cancelled orders are not included." />
+          </div>
           <div class="text-h6 font-weight-bold text-success">
             {{ promotion?.completedOrders?.toLocaleString() ?? '—' }}
           </div>
@@ -30,7 +36,10 @@
       </v-col>
       <v-col v-if="serbiaMode" cols="6" sm="3">
         <v-card border elevation="0" class="pa-4">
-          <div class="text-caption text-medium-emphasis mb-1">Total discount</div>
+          <div class="text-caption text-medium-emphasis mb-1">
+            Total discount
+            <HelpTooltip class="ml-1" text="The sum of the rule discount of the orders in the table below. The amounts are with VAT." />
+          </div>
           <div class="text-h6 font-weight-bold text-success">{{ totalDiscount }}</div>
         </v-card>
       </v-col>
@@ -139,6 +148,7 @@ import TextInput from '../_common/TextInput.vue'
 import TableExportActions from './TableExportActions.vue'
 import TableSavedFilters from './TableSavedFilters.vue'
 import TableFilterCard from './TableFilterCard.vue'
+import HelpTooltip from '../_common/HelpTooltip.vue'
 import { matchesAnyValue } from '../../utils/rowSearch'
 import DatePicker from '../_common/DatePicker.vue'
 import ContentHeader from '../_common/ContentHeader.vue'
