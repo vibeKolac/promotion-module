@@ -1,6 +1,7 @@
 function escapeCell(value) {
   if (value === null || value === undefined) return ''
-  const text = String(value)
+  let text = String(value)
+  if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`
   return /[",\n\r;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
