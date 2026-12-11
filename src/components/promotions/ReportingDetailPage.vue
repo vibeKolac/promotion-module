@@ -40,7 +40,7 @@
     <TextInput
       v-model="search"
       prepend-inner-icon="mdi-magnify"
-      placeholder="Search by customer name, order ID, voucher ID or coupon code"
+      placeholder="Search in all columns"
       hide-details
       class="mb-4"
       :class="mobile ? '' : 'search-input'"
@@ -139,6 +139,7 @@ import TextInput from '../_common/TextInput.vue'
 import TableExportActions from './TableExportActions.vue'
 import TableSavedFilters from './TableSavedFilters.vue'
 import TableFilterCard from './TableFilterCard.vue'
+import { matchesAnyValue } from '../../utils/rowSearch'
 import DatePicker from '../_common/DatePicker.vue'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
@@ -205,13 +206,8 @@ function applySavedFilter(filter) {
 const filteredOrders = computed(() => {
   let result = [...orders.value]
   if (search.value.trim()) {
-    const q = search.value.toLowerCase()
-    result = result.filter(o =>
-      o.customerName.toLowerCase().includes(q) ||
-      String(o.orderIncrementId).includes(q) ||
-      (o.voucherId && String(o.voucherId).toLowerCase().includes(q)) ||
-      (o.ruleCouponCode && o.ruleCouponCode.toLowerCase().includes(q))
-    )
+    const keys = headers.value.map(h => h.key)
+    result = result.filter(o => matchesAnyValue(o, keys, search.value))
   }
   const day = o => String(o.orderCreatedDate ?? '').slice(0, 10)
   if (filters.value.createdFrom) result = result.filter(o => day(o) >= filters.value.createdFrom)

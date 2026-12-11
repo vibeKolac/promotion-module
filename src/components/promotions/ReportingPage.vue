@@ -16,7 +16,7 @@
     <TextInput
       v-model="search"
       prepend-inner-icon="mdi-magnify"
-      placeholder="Search by name"
+      placeholder="Search in all columns"
       hide-details
       class="mb-4"
       :class="mobile ? '' : 'input-search'"
@@ -218,6 +218,7 @@ import TableExportActions from './TableExportActions.vue'
 import TableSavedFilters from './TableSavedFilters.vue'
 import TableFilterCard from './TableFilterCard.vue'
 import EsaBtn from '../_common/EsaBtn.vue'
+import { matchesAnyValue } from '../../utils/rowSearch'
 import DatePicker from '../_common/DatePicker.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
@@ -320,8 +321,9 @@ const filteredItems = computed(() => {
   const f = filters.value
   let result = [...reportItems.value]
   if (search.value.trim()) {
-    const q = search.value.toLowerCase()
-    result = result.filter(r => r.name.toLowerCase().includes(q))
+    const keys = allHeaders.value.filter(h => h.key !== 'actions').map(h => h.key)
+    const labels = { type: t => TYPE_LABELS[t] ?? t, status: st => STATUS_LABELS[st] ?? st }
+    result = result.filter(r => matchesAnyValue(r, keys, search.value, labels))
   }
   if (f.type.length) result = result.filter(r => f.type.includes(r.type))
   if (f.statuses.length) result = result.filter(r => f.statuses.includes(r.status))
