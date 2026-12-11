@@ -123,7 +123,7 @@
         </template>
 
         <template #item.status="{ item }">
-          <StatusBadge :status="item.status" class="status-pill" />
+          {{ STATUS_LABELS[item.status] ?? item.status }}
         </template>
 
         <template #item.startDate="{ item }">
@@ -222,7 +222,6 @@ import { matchesAnyValue } from '../../utils/rowSearch'
 import DatePicker from '../_common/DatePicker.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
-import StatusBadge from '../shared/StatusBadge.vue'
 import ColumnSelectDialog from '../_common/ColumnSelectDialog.vue'
 import { useColumnSelect } from '../../composables/useColumnSelect'
 

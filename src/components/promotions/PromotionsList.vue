@@ -31,14 +31,14 @@
     </ContentHeader>
 
     <template v-if="serbiaMode">
-      <div class="list-search mb-4">
-        <TextInput
-          v-model="search"
-          prepend-inner-icon="mdi-magnify"
-          placeholder="Search in all columns"
-          hide-details
-        />
-      </div>
+      <TextInput
+        v-model="search"
+        prepend-inner-icon="mdi-magnify"
+        placeholder="Search in all columns"
+        hide-details
+        class="mb-4"
+        :class="mobile ? '' : 'input-search'"
+      />
       <TableFilterCard @submit="applySerbiaFilters" @reset="resetSerbiaFilters">
         <v-col cols="12" sm="6" md="3" lg="2">
           <DatePicker v-model="serbiaDraft.createdFrom" label="Created at: From" hide-details="auto" />
