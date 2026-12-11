@@ -96,9 +96,9 @@
           <div class="d-flex align-center flex-wrap">
             <v-tooltip v-if="serbiaMode && !mobile" location="bottom" text="Choose columns">
               <template #activator="{ props: tipProps }">
-                <v-btn
+                <EsaBtn
                   v-bind="tipProps"
-                  icon="mdi-view-column-outline"
+                  icon-left="view-column-outline"
                   variant="plain"
                   aria-label="Choose columns"
                   data-testid="choose-columns"
@@ -114,7 +114,7 @@
               :can-save="canSaveFilter"
               @apply="applySavedFilter"
             />
-            <TableExportActions filename="promotion-reporting.csv" :columns="allHeaders" :all-rows="reportItems" :rows="filteredItems" />
+            <TableExportActions filename="promotion-reporting.csv" :columns="allHeaders" :all-rows="reportItems" :rows="filteredItems" :visible-keys="headers.map(h => h.key)" />
           </div>
         </template>
 
@@ -217,6 +217,7 @@ import HelpTooltip from '../_common/HelpTooltip.vue'
 import TableExportActions from './TableExportActions.vue'
 import TableSavedFilters from './TableSavedFilters.vue'
 import TableFilterCard from './TableFilterCard.vue'
+import EsaBtn from '../_common/EsaBtn.vue'
 import DatePicker from '../_common/DatePicker.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'

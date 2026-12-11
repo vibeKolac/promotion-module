@@ -30,6 +30,57 @@
       </template>
     </ContentHeader>
 
+    <template v-if="serbiaMode">
+      <div class="list-search mb-4">
+        <TextInput
+          v-model="search"
+          prepend-inner-icon="mdi-magnify"
+          placeholder="Search in all columns"
+          hide-details
+        />
+      </div>
+      <TableFilterCard @submit="applySerbiaFilters" @reset="resetSerbiaFilters">
+        <v-col cols="12" sm="6" md="3" lg="2">
+          <DatePicker v-model="serbiaDraft.createdFrom" label="Created at: From" hide-details="auto" />
+        </v-col>
+        <v-col cols="12" sm="6" md="3" lg="2">
+          <DatePicker v-model="serbiaDraft.createdTo" label="Created at: To" hide-details="auto" :min="serbiaDraft.createdFrom" />
+        </v-col>
+        <v-col cols="12" sm="6" md="3" lg="2">
+          <DatePicker v-model="serbiaDraft.activeFrom" label="Date valid: From" hide-details="auto" />
+        </v-col>
+        <v-col cols="12" sm="6" md="3" lg="2">
+          <DatePicker v-model="serbiaDraft.activeTo" label="Date valid: To" hide-details="auto" :min="serbiaDraft.activeFrom" />
+        </v-col>
+        <v-col cols="12" sm="6" md="4" lg="4">
+          <v-combobox
+            v-model="serbiaDraft.createdBy"
+            :items="serbiaCreatedByItems"
+            label="Created by"
+            variant="outlined"
+            density="compact"
+            chips
+            closable-chips
+            clearable
+            multiple
+            hide-details
+          />
+        </v-col>
+        <v-col cols="12" sm="6" md="4" lg="3">
+          <v-select
+            v-model="serbiaDraft.statuses"
+            :items="serbiaStatusItems"
+            label="Status"
+            variant="outlined"
+            density="compact"
+            clearable
+            multiple
+            hide-details
+          />
+        </v-col>
+      </TableFilterCard>
+    </template>
+
     <div v-if="!serbiaMode" class="d-flex align-center flex-wrap search-row">
       <div class="list-search">
         <TextInput
@@ -89,7 +140,7 @@
 
     <v-card border elevation="0" class="list-card pa-4 pa-sm-6">
       <v-tabs v-model="activeTab" color="primary" density="comfortable" hide-slider class="status-tabs mb-4">
-        <v-tab v-if="!serbiaMode" value="all">All</v-tab>
+        <v-tab value="all">All</v-tab>
         <v-tab value="active">Active <v-chip size="x-small" class="ml-2 tab-count">{{ activeItems.length }}</v-chip></v-tab>
         <v-tab value="paused">Paused <v-chip size="x-small" class="ml-2 tab-count">{{ pausedItems.length }}</v-chip></v-tab>
         <v-tab value="draft">Draft <v-chip size="x-small" class="ml-2 tab-count">{{ draftItems.length }}</v-chip></v-tab>
@@ -128,17 +179,18 @@
         :items="tabItems"
         :loading="store.loading"
         item-value="id"
+        v-model:sort-by="sortBy"
         :show-select="!['all', 'archived'].includes(activeTab)"
         hover
         class="rules-table"
       >
-        <template v-if="!mobile" #top>
+        <template v-if="!mobile || serbiaMode" #top>
           <div class="d-flex align-center">
-            <v-tooltip location="bottom" text="Choose columns">
+            <v-tooltip v-if="!mobile" location="bottom" text="Choose columns">
               <template #activator="{ props: tipProps }">
-                <v-btn
+                <EsaBtn
                   v-bind="tipProps"
-                  icon="mdi-view-column-outline"
+                  icon-left="view-column-outline"
                   variant="plain"
                   aria-label="Choose columns"
                   data-testid="choose-columns"
@@ -146,6 +198,23 @@
                 />
               </template>
             </v-tooltip>
+            <template v-if="serbiaMode">
+              <v-spacer />
+              <TableSavedFilters
+                :storage-key="`promotion-rules-list${basePath}_filters`"
+                :seed="SEED_FILTERS"
+                :options="currentFilterOptions()"
+                :can-save="canSaveFilter"
+                @apply="applySavedFilter"
+              />
+              <TableExportActions
+                filename="promotion-rules.csv"
+                :columns="allHeaders"
+                :all-rows="scopedItems"
+                :rows="tabItems"
+                :visible-keys="headers.map(h => h.key)"
+              />
+            </template>
           </div>
         </template>
 
@@ -546,7 +615,12 @@ import { useColumnSelect } from '../../composables/useColumnSelect'
 import PromotionFilterBuilder from './PromotionFilterBuilder.vue'
 import SavedFilterFormDialog from './SavedFilterFormDialog.vue'
 import SavedFilterSelectDialog from './SavedFilterSelectDialog.vue'
-import { useSavedFilters, SHAREABLE_GROUPS, CURRENT_USER } from '../../composables/useSavedFilters'
+import { useSavedFilters, SHAREABLE_GROUPS, CURRENT_USER, SEED_FILTERS } from '../../composables/useSavedFilters'
+import TableFilterCard from './TableFilterCard.vue'
+import TableSavedFilters from './TableSavedFilters.vue'
+import TableExportActions from './TableExportActions.vue'
+import EsaBtn from '../_common/EsaBtn.vue'
+import DatePicker from '../_common/DatePicker.vue'
 import PromotionBulkActions from './PromotionBulkActions.vue'
 import { DEFAULT_END_TIME, formatDateTime, formatRuleEnd, nowParts } from '../../utils/ruleDateTime.js'
 import { isConditionComplete, matchesConditions } from '../../utils/promotionFilters'
@@ -658,7 +732,6 @@ const search = ref('')
 const VALID_TABS = ['all', 'active', 'paused', 'draft', 'ended', 'archived']
 const activeTab = ref(
   VALID_TABS.includes(route.query.tab) &&
-  !(route.path.startsWith('/serbia') && route.query.tab === 'all') &&
   !(uxTestVariant.value && route.query.tab === 'archived')
     ? route.query.tab
     : 'active'
@@ -796,6 +869,69 @@ const filterFields = computed(() => [
   },
 ])
 
+// ── Serbia filter card (ESA pattern) ───────────────────────────────────────
+const emptyDraft = () => ({
+  createdFrom: null, createdTo: null, activeFrom: null, activeTo: null, createdBy: [], statuses: [],
+})
+const serbiaDraft = ref(emptyDraft())
+const sortBy = ref([])
+
+const serbiaCreatedByItems = computed(() =>
+  [...new Set(scopedItems.value.map(r => r.createdBy).filter(Boolean))].sort()
+)
+const serbiaStatusItems = computed(() =>
+  Object.entries(STATUS_LABELS)
+    .filter(([value]) => scopedItems.value.some(r => r.status === value))
+    .map(([value, title]) => ({ title, value }))
+)
+
+function dateCondition(field, from, to) {
+  return { id: `serbia-${field}`, field, values: [], dateMode: 'custom', from, to }
+}
+
+function draftToConditions(d) {
+  const result = []
+  if (d.createdFrom || d.createdTo) result.push(dateCondition('createdAt', d.createdFrom, d.createdTo))
+  if (d.activeFrom || d.activeTo) result.push(dateCondition('validIn', d.activeFrom, d.activeTo))
+  if (d.createdBy.length) result.push({ id: 'serbia-createdBy', field: 'createdBy', values: [...d.createdBy], dateMode: null, from: null, to: null })
+  if (d.statuses.length) result.push({ id: 'serbia-status', field: 'status', values: [...d.statuses], dateMode: null, from: null, to: null })
+  return result
+}
+
+function presetRange(mode) {
+  const days = { last_7: 7, last_14: 14, last_30: 30 }[mode]
+  const to = new Date()
+  const from = new Date()
+  from.setDate(from.getDate() - days)
+  const iso = d => d.toISOString().split('T')[0]
+  return { from: iso(from), to: iso(to) }
+}
+
+function conditionsToDraft(list) {
+  const d = emptyDraft()
+  for (const c of list.filter(isConditionComplete)) {
+    const range = c.dateMode === 'custom' ? { from: c.from, to: c.to } : c.dateMode ? presetRange(c.dateMode) : null
+    if (c.field === 'createdAt') { d.createdFrom = range.from; d.createdTo = range.to }
+    else if (c.field === 'validIn') { d.activeFrom = range.from; d.activeTo = range.to }
+    else if (c.field === 'createdBy') d.createdBy = [...c.values]
+    else if (c.field === 'status') d.statuses = [...c.values]
+  }
+  return d
+}
+
+function applySerbiaFilters() {
+  conditions.value = draftToConditions(serbiaDraft.value)
+}
+
+function resetSerbiaFilters() {
+  serbiaDraft.value = emptyDraft()
+  conditions.value = []
+}
+
+watch(conditions, list => {
+  if (serbiaMode.value) serbiaDraft.value = conditionsToDraft(list)
+}, { deep: true })
+
 function applyFilters(rules) {
   let result = rules
   if (search.value.trim()) {
@@ -833,14 +969,15 @@ const selectFilterOpen = ref(false)
 const saveFilterOpen = ref(false)
 const editingFilter = ref(null)
 
-const canSaveFilter = computed(() => !!search.value.trim() || appliedConditions.value.length > 0)
+const canSaveFilter = computed(() => !!search.value.trim() || appliedConditions.value.length > 0 || sortBy.value.length > 0)
 
-watch([search, appliedConditions], () => {
+watch([search, appliedConditions, sortBy], () => {
   if (!canSaveFilter.value) appliedSavedFilter.value = null
 })
 
 function currentFilterOptions() {
   return {
+    sortBy: sortBy.value.map(x => ({ ...x })),
     search: search.value.trim(),
     conditions: appliedConditions.value.map(({ field, values, dateMode, from, to }) => ({
       field, values: [...values], dateMode, from, to,
@@ -850,6 +987,7 @@ function currentFilterOptions() {
 
 function applySavedFilter(filter) {
   appliedSavedFilter.value = filter ?? null
+  sortBy.value = (filter?.options.sortBy ?? []).map(x => ({ ...x }))
   if (!filter) {
     search.value = ''
     conditions.value = []
@@ -909,17 +1047,17 @@ const errorSnack = computed({ get: () => !!store.error, set: () => {} })
 const allHeaders = computed(() => [
   { title: 'Name', key: 'name', sortable: true, hiddenForColumnSelect: true },
   ...(mobile.value ? [] : [
-    { title: 'Type', key: 'type', width: '72px' },
-    { title: 'Status', key: 'status' },
-    { title: 'Created by', key: 'createdBy' },
+    { title: 'Type', key: 'type', width: '72px', sortable: serbiaMode.value },
+    { title: 'Status', key: 'status', sortable: serbiaMode.value },
+    { title: 'Created by', key: 'createdBy', sortable: serbiaMode.value },
     ...(serbiaMode.value ? [
-      { title: 'Coupon code', key: 'couponId' },
+      { title: 'Coupon code', key: 'couponId', sortable: serbiaMode.value },
     ] : [
       { title: 'Action Labels', key: 'tags', sortable: false },
       { title: 'Internal Tags', key: 'internalTags', sortable: false },
     ]),
-    { title: 'Starts', key: 'startDate' },
-    { title: 'Ends', key: 'endDate' },
+    { title: 'Starts', key: 'startDate', sortable: serbiaMode.value },
+    { title: 'Ends', key: 'endDate', sortable: serbiaMode.value },
     ...(activeTab.value === 'archived' ? [{ title: 'Archived', key: 'archivedAt' }] : []),
   ]),
   { title: '', key: 'actions', sortable: false, width: 60, hiddenForColumnSelect: true },

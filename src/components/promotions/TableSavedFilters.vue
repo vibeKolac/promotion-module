@@ -17,9 +17,9 @@
     >{{ applied.name }}</v-chip>
     <v-tooltip location="bottom" text="Apply filter">
       <template #activator="{ props: tipProps }">
-        <v-btn
+        <EsaBtn
           v-bind="tipProps"
-          icon="mdi-tag-multiple-outline"
+          icon-left="tag-multiple-outline"
           variant="plain"
           aria-label="Apply filter"
           data-testid="apply-filter"
@@ -49,6 +49,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
+import EsaBtn from '../_common/EsaBtn.vue'
 import SavedFilterFormDialog from './SavedFilterFormDialog.vue'
 import SavedFilterSelectDialog from './SavedFilterSelectDialog.vue'
 import { useSavedFilters, SHAREABLE_GROUPS } from '../../composables/useSavedFilters'

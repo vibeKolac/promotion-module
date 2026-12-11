@@ -5,18 +5,18 @@
         <v-row density="comfortable" class="align-end">
           <slot />
           <v-col cols="auto" class="ml-auto align-self-end">
-            <v-btn
+            <EsaBtn
               color="warning"
               class="mr-2"
-              icon="mdi-close"
+              icon-left="close"
               aria-label="Reset"
               data-testid="filter-reset"
               @click="emit('reset')"
             />
-            <v-btn
+            <EsaBtn
               type="submit"
               color="primary"
-              icon="mdi-magnify"
+              icon-left="magnify"
               aria-label="Search"
               data-testid="filter-search"
             />
@@ -28,5 +28,6 @@
 </template>
 
 <script setup>
+import EsaBtn from '../_common/EsaBtn.vue'
 const emit = defineEmits(['submit', 'reset'])
 </script>

@@ -2,9 +2,9 @@
   <div class="d-flex align-center">
     <v-tooltip location="bottom" text="Export all records">
       <template #activator="{ props: tipProps }">
-        <v-btn
+        <EsaBtn
           v-bind="tipProps"
-          icon="mdi-database-export-outline"
+          icon-left="database-export-outline"
           variant="plain"
           :loading="exportingAll"
           :disabled="!rows.length"
@@ -16,9 +16,9 @@
     </v-tooltip>
     <v-tooltip location="bottom" text="Export records with selected filter">
       <template #activator="{ props: tipProps }">
-        <v-btn
+        <EsaBtn
           v-bind="tipProps"
-          icon="mdi-microsoft-excel"
+          icon-left="microsoft-excel"
           variant="plain"
           :loading="exportingFiltered"
           :disabled="!rows.length"
@@ -31,7 +31,7 @@
     <ColumnSelectDialog
       v-model="dialogOpen"
       :columns="exportColumns"
-      :selected="exportColumns.map(c => c.key)"
+      :selected="preselected"
       @submit="exportByFilter"
     />
     <v-snackbar v-model="done" color="success" timeout="4000">CSV file is ready for download.</v-snackbar>
@@ -41,6 +41,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import EsaBtn from '../_common/EsaBtn.vue'
 import ColumnSelectDialog from '../_common/ColumnSelectDialog.vue'
 import { downloadCsv } from '../../utils/csvExport'
 
@@ -49,9 +50,13 @@ const props = defineProps({
   columns: { type: Array, required: true },
   allRows: { type: Array, required: true },
   rows: { type: Array, required: true },
+  visibleKeys: { type: Array, default: null },
 })
 
 const exportColumns = computed(() => props.columns.filter(c => c.key !== 'actions' && c.title))
+const preselected = computed(() =>
+  exportColumns.value.map(c => c.key).filter(key => !props.visibleKeys || props.visibleKeys.includes(key))
+)
 const dialogOpen = ref(false)
 const exportingAll = ref(false)
 const exportingFiltered = ref(false)

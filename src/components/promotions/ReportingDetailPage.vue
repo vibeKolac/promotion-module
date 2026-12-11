@@ -68,7 +68,7 @@
           :can-save="canSaveFilter"
           @apply="applySavedFilter"
         />
-        <TableExportActions :filename="`${promotion?.name ?? 'promotion'}-orders.csv`" :columns="headers" :all-rows="orders" :rows="filteredOrders" />
+        <TableExportActions :filename="`${promotion?.name ?? 'promotion'}-orders.csv`" :columns="headers" :all-rows="orders" :rows="filteredOrders" :visible-keys="headers.map(h => h.key)" />
       </div>
       <v-data-table
         :headers="headers"
