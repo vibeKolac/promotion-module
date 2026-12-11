@@ -92,6 +92,7 @@
         :headers="headers"
         :items="filteredItems"
         :loading="store.loading"
+        v-model:sort-by="sortBy"
         :row-props="() => ({ style: 'cursor: pointer' })"
         item-value="id"
         hover
@@ -113,6 +114,13 @@
               </template>
             </v-tooltip>
             <v-spacer />
+            <TableSavedFilters
+              :storage-key="`promotion-reporting${basePath}_filters`"
+              :seed="seedFilters"
+              :options="filterOptions"
+              :can-save="canSaveFilter"
+              @apply="applySavedFilter"
+            />
             <TableExportActions filename="promotion-reporting.csv" :columns="allHeaders" :all-rows="reportItems" :rows="filteredItems" />
           </div>
         </template>
@@ -209,6 +217,7 @@ import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
 import HelpTooltip from '../_common/HelpTooltip.vue'
 import TableExportActions from './TableExportActions.vue'
+import TableSavedFilters from './TableSavedFilters.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
 import StatusBadge from '../shared/StatusBadge.vue'
@@ -222,8 +231,9 @@ const route = useRoute()
 const serbiaMode = computed(() => route.path.startsWith('/serbia'))
 const basePath = computed(() => serbiaMode.value ? '/serbia' : '')
 
+const REPORTED_STATUSES = ['active', 'scheduled', 'ended']
 const reportItems = computed(() =>
-  serbiaMode.value ? store.items.filter(r => r.type === 'discount' && r.status !== 'draft') : store.items
+  store.items.filter(r => REPORTED_STATUSES.includes(r.status) && (!serbiaMode.value || r.type === 'discount'))
 )
 
 function openDetail(_, { item }) {
@@ -245,7 +255,7 @@ const customDateFrom = ref(null)
 const customDateTo = ref(null)
 
 const TYPE_LABELS = { discount: 'Discount', gift: 'Gift', multi_buy: 'Multi-buy', step_discount: 'Step discount' }
-const STATUS_LABELS = { active: 'Active', scheduled: 'Scheduled', paused: 'Paused', draft: 'Draft', ended: 'Ended' }
+const STATUS_LABELS = { active: 'Active', scheduled: 'Scheduled', ended: 'Ended' }
 
 const typeFilterItems = computed(() =>
   [...new Set(reportItems.value.map(r => r.type))].sort().map(t => ({ label: TYPE_LABELS[t] ?? t, value: t }))
@@ -286,6 +296,51 @@ function clearFilters() {
   customDateTo.value = null
 }
 
+// ── Sorting and saved filters ─────────────────────────────────────────────────
+const sortBy = ref([])
+
+const filterOptions = computed(() => ({
+  search: search.value.trim(),
+  type: typeFilter.value,
+  status: statusFilter.value,
+  createdBy: createdByFilter.value,
+  dateFilter: dateFilter.value,
+  customDateFrom: customDateFrom.value,
+  customDateTo: customDateTo.value,
+  sortBy: sortBy.value,
+}))
+
+const canSaveFilter = computed(() => hasActiveFilters.value || sortBy.value.length > 0)
+
+const seedFilters = [
+  {
+    id: 'seed-report-ended',
+    name: 'Ended rules',
+    user: { id: 'u-anna', name: 'Anna K.' },
+    sharedGroups: ['Marketing'],
+    options: { search: '', type: [], status: ['ended'], createdBy: '', dateFilter: 'any', customDateFrom: null, customDateTo: null, sortBy: [{ key: 'usageCount', order: 'desc' }] },
+  },
+  {
+    id: 'seed-report-running',
+    name: 'Running in the last 30 days',
+    user: { id: 'u-martin', name: 'Martin P.' },
+    sharedGroups: ['Marketing', 'Ecommerce'],
+    options: { search: '', type: [], status: [], createdBy: '', dateFilter: 'last_30', customDateFrom: null, customDateTo: null, sortBy: [] },
+  },
+]
+
+function applySavedFilter(filter) {
+  const o = filter?.options
+  search.value = o?.search ?? ''
+  typeFilter.value = [...(o?.type ?? [])]
+  statusFilter.value = [...(o?.status ?? [])]
+  createdByFilter.value = o?.createdBy ?? ''
+  dateFilter.value = o?.dateFilter ?? 'any'
+  customDateFrom.value = o?.customDateFrom ?? null
+  customDateTo.value = o?.customDateTo ?? null
+  sortBy.value = (o?.sortBy ?? []).map(s => ({ ...s }))
+}
+
 // ── Filtered items ────────────────────────────────────────────────────────────
 const filteredItems = computed(() => {
   let result = [...reportItems.value]
@@ -319,23 +374,23 @@ const filteredItems = computed(() => {
 const allHeaders = computed(() => serbiaMode.value ? [
   { title: 'Name', key: 'name', sortable: true, hiddenForColumnSelect: true },
   ...(mobile.value ? [] : [
-    { title: 'Status', key: 'status' },
-    { title: 'Created by', key: 'createdBy' },
-    { title: 'Coupon code', key: 'couponId' },
-    { title: 'ERP promotion ID', key: 'erpId' },
-    { title: 'Starts', key: 'startDate' },
-    { title: 'Ends', key: 'endDate' },
+    { title: 'Status', key: 'status', sortable: true },
+    { title: 'Created by', key: 'createdBy', sortable: true },
+    { title: 'Coupon code', key: 'couponId', sortable: true },
+    { title: 'ERP promotion ID', key: 'erpId', sortable: true },
+    { title: 'Starts', key: 'startDate', sortable: true },
+    { title: 'Ends', key: 'endDate', sortable: true },
   ]),
   { title: 'Usages', key: 'usageCount', sortable: true },
   { title: 'Completed orders', key: 'completedOrders', sortable: true },
   { title: '', key: 'actions', sortable: false, width: 60, hiddenForColumnSelect: true },
 ] : [
   { title: 'Name', key: 'name', sortable: true },
-  { title: 'Type', key: 'type' },
+  { title: 'Type', key: 'type', sortable: true },
   { title: 'Usages', key: 'usageCount', sortable: true },
   { title: 'Completed Orders', key: 'completedOrders', sortable: true },
   ...(mobile.value ? [] : [
-    { title: 'Created by', key: 'createdBy' },
+    { title: 'Created by', key: 'createdBy', sortable: true },
   ]),
   { title: '', key: 'actions', sortable: false, width: 60 },
 ])

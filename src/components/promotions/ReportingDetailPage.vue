@@ -80,11 +80,19 @@
       <div class="d-flex align-center flex-wrap pa-4 pb-0">
         <div class="text-body-1 font-weight-bold">Order detail</div>
         <v-spacer />
+        <TableSavedFilters
+          :storage-key="`promotion-reporting-detail${basePath}_filters`"
+          :seed="seedFilters"
+          :options="filterOptions"
+          :can-save="canSaveFilter"
+          @apply="applySavedFilter"
+        />
         <TableExportActions :filename="`${promotion?.name ?? 'promotion'}-orders.csv`" :columns="headers" :all-rows="orders" :rows="filteredOrders" />
       </div>
       <v-data-table
         :headers="headers"
         :items="filteredOrders"
+        v-model:sort-by="sortBy"
         :loading="loading"
         item-value="orderIncrementId"
         hover
@@ -145,6 +153,7 @@ import axios from 'axios'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
 import TableExportActions from './TableExportActions.vue'
+import TableSavedFilters from './TableSavedFilters.vue'
 import DatePicker from '../_common/DatePicker.vue'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
@@ -191,6 +200,38 @@ function clearFilters() {
   customDateTo.value = null
 }
 
+// ── Sorting and saved filters ─────────────────────────────────────────────────
+const sortBy = ref([])
+
+const filterOptions = computed(() => ({
+  search: search.value.trim(),
+  dateFilter: dateFilter.value,
+  customDateFrom: customDateFrom.value,
+  customDateTo: customDateTo.value,
+  sortBy: sortBy.value,
+}))
+
+const canSaveFilter = computed(() => hasActiveFilters.value || sortBy.value.length > 0)
+
+const seedFilters = [
+  {
+    id: 'seed-orders-30',
+    name: 'Orders of the last 30 days',
+    user: { id: 'u-martin', name: 'Martin P.' },
+    sharedGroups: ['Marketing', 'Ecommerce'],
+    options: { search: '', dateFilter: 'last_30', customDateFrom: null, customDateTo: null, sortBy: [{ key: 'orderCreatedDate', order: 'desc' }] },
+  },
+]
+
+function applySavedFilter(filter) {
+  const o = filter?.options
+  search.value = o?.search ?? ''
+  dateFilter.value = o?.dateFilter ?? 'any'
+  customDateFrom.value = o?.customDateFrom ?? null
+  customDateTo.value = o?.customDateTo ?? null
+  sortBy.value = (o?.sortBy ?? []).map(s => ({ ...s }))
+}
+
 // ── Filtered orders ───────────────────────────────────────────────────────────
 const filteredOrders = computed(() => {
   let result = [...orders.value]
@@ -227,7 +268,7 @@ const headers = computed(() => serbiaMode.value ? serbiaHeaders : allHeaders)
 
 const serbiaHeaders = [
   { title: 'Order Increment Id', key: 'orderIncrementId', sortable: true },
-  { title: 'Customer Name', key: 'customerName' },
+  { title: 'Customer Name', key: 'customerName', sortable: true },
   { title: 'Order Created Date', key: 'orderCreatedDate', sortable: true },
   { title: 'Order Shipment Date', key: 'orderShipmentDate', sortable: true },
   { title: 'Order Close Date', key: 'orderCloseDate', sortable: true },
@@ -236,16 +277,16 @@ const serbiaHeaders = [
   { title: 'Discount Amount', key: 'discountAmount', sortable: true },
   { title: 'Row Total Incl Tax After Discount', key: 'rowTotalInclTaxAfterDiscount', sortable: true },
   { title: 'Order Grand Total', key: 'orderGrandTotal', sortable: true },
-  { title: 'ERP Voucher Id', key: 'voucherId' },
+  { title: 'ERP Voucher Id', key: 'voucherId', sortable: true },
   { title: 'Rule Usage', key: 'ruleUsage', sortable: true },
   { title: 'Rule Discount', key: 'ruleDiscount', sortable: true },
-  { title: 'Rule Coupon Code', key: 'ruleCouponCode' },
+  { title: 'Rule Coupon Code', key: 'ruleCouponCode', sortable: true },
 ]
 
 const allHeaders = [
-  { title: 'Order Type', key: 'orderType' },
+  { title: 'Order Type', key: 'orderType', sortable: true },
   { title: 'Order Increment Id', key: 'orderIncrementId', sortable: true },
-  { title: 'Customer Name', key: 'customerName' },
+  { title: 'Customer Name', key: 'customerName', sortable: true },
   { title: 'Order Created Date', key: 'orderCreatedDate', sortable: true },
   { title: 'Order Shipment Date', key: 'orderShipmentDate', sortable: true },
   { title: 'Order Close Date', key: 'orderCloseDate', sortable: true },
@@ -254,14 +295,14 @@ const allHeaders = [
   { title: 'Discount Amount', key: 'discountAmount', sortable: true },
   { title: 'Row Total Incl Tax After Discount', key: 'rowTotalInclTaxAfterDiscount', sortable: true },
   { title: 'Order Grand Total', key: 'orderGrandTotal', sortable: true },
-  { title: 'Voucher Id', key: 'voucherId' },
+  { title: 'Voucher Id', key: 'voucherId', sortable: true },
   { title: 'Rule Usage', key: 'ruleUsage', sortable: true },
   { title: 'Rule Discount', key: 'ruleDiscount', sortable: true },
   { title: 'Rule Base Discount', key: 'ruleBaseDiscount', sortable: true },
-  { title: 'Rule Coupon Code', key: 'ruleCouponCode' },
-  { title: 'Gift PDK', key: 'giftPdk' },
-  { title: 'Gift Name', key: 'giftName' },
-  { title: 'Gift Price', key: 'giftPrice' },
+  { title: 'Rule Coupon Code', key: 'ruleCouponCode', sortable: true },
+  { title: 'Gift PDK', key: 'giftPdk', sortable: true },
+  { title: 'Gift Name', key: 'giftName', sortable: true },
+  { title: 'Gift Price', key: 'giftPrice', sortable: true },
 ]
 
 onMounted(async () => {
