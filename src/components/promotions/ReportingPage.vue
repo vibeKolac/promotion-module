@@ -22,70 +22,63 @@
       :class="mobile ? '' : 'input-search'"
     />
 
-    <!-- Filter row -->
-    <div class="d-flex align-center flex-wrap filter-row">
-      <v-select
-        v-if="!serbiaMode"
-        v-model="typeFilter"
-        :items="typeFilterItems"
-        item-title="label"
-        item-value="value"
-        label="Type"
-        variant="outlined"
-        density="compact"
-        hide-details
-        multiple
-        style="max-width: 200px"
-      />
-      <v-select
-        v-model="statusFilter"
-        :items="statusFilterItems"
-        item-title="label"
-        item-value="value"
-        label="Status"
-        variant="outlined"
-        density="compact"
-        hide-details
-        multiple
-        style="max-width: 200px"
-      />
-      <v-select
-        v-model="createdByFilter"
-        :items="createdByFilterItems"
-        item-title="title"
-        item-value="value"
-        label="Created by"
-        variant="outlined"
-        density="compact"
-        hide-details
-        style="max-width: 180px"
-      />
-      <v-select
-        v-model="dateFilter"
-        :items="dateFilterItems"
-        item-title="title"
-        item-value="value"
-        label="Date"
-        variant="outlined"
-        density="compact"
-        hide-details
-        style="max-width: 175px"
-      />
-      <template v-if="dateFilter === 'custom'">
-        <v-text-field v-model="customDateFrom" type="date" label="From" variant="outlined" density="compact" hide-details style="max-width: 175px" />
-        <v-text-field v-model="customDateTo" type="date" label="To" variant="outlined" density="compact" hide-details style="max-width: 175px" />
-      </template>
-      <v-btn
-        v-if="hasActiveFilters"
-        variant="text"
-        size="small"
-        color="primary"
-        @click="clearFilters"
-      >
-        <v-icon size="16" class="mr-1">mdi-close-circle</v-icon>
-        Clear filters
-      </v-btn>
-    </div>
+    <!-- Filters (ESA filter card) -->
+    <TableFilterCard @submit="applyFilters" @reset="resetFilters">
+      <v-col cols="12" sm="6" md="3" lg="2">
+        <DatePicker v-model="draft.createdFrom" label="Created at: From" hide-details="auto" />
+      </v-col>
+      <v-col cols="12" sm="6" md="3" lg="2">
+        <DatePicker v-model="draft.createdTo" label="Created at: To" hide-details="auto" :min="draft.createdFrom" />
+      </v-col>
+      <v-col cols="12" sm="6" md="3" lg="2">
+        <DatePicker v-model="draft.activeFrom" label="Date valid: From" hide-details="auto" />
+      </v-col>
+      <v-col cols="12" sm="6" md="3" lg="2">
+        <DatePicker v-model="draft.activeTo" label="Date valid: To" hide-details="auto" :min="draft.activeFrom" />
+      </v-col>
+      <v-col cols="12" sm="6" md="4" lg="4">
+        <v-combobox
+          v-model="draft.createdBy"
+          :items="createdByItems"
+          label="Created by"
+          variant="outlined"
+          density="compact"
+          chips
+          closable-chips
+          clearable
+          multiple
+          hide-details
+        />
+      </v-col>
+      <v-col cols="12" sm="6" md="4" lg="3">
+        <v-select
+          v-model="draft.statuses"
+          :items="statusFilterItems"
+          item-title="label"
+          item-value="value"
+          label="Status"
+          variant="outlined"
+          density="compact"
+          clearable
+          multiple
+          hide-details
+        />
+      </v-col>
+      <v-col v-if="!serbiaMode" cols="12" sm="6" md="4" lg="3">
+        <v-select
+          v-model="draft.type"
+          :items="typeFilterItems"
+          item-title="label"
+          item-value="value"
+          label="Type"
+          variant="outlined"
+          density="compact"
+          clearable
+          multiple
+          hide-details
+        />
+      </v-col>
+    </TableFilterCard>
 
     <v-card border elevation="0">
       <v-data-table
@@ -195,7 +188,12 @@
         </template>
 
         <template #no-data>
-          <div class="text-center pa-8 text-medium-emphasis">No promotion rules match the current filters</div>
+          <div class="text-center pa-8 text-medium-emphasis">
+            No promotion rules match the current filters
+            <div v-if="hasActiveFilters" class="mt-2">
+              <v-btn variant="text" color="info" @click="resetFilters">Reset filter</v-btn>
+            </div>
+          </div>
         </template>
       </v-data-table>
     </v-card>
@@ -218,6 +216,8 @@ import Breadcrumbs from '../_common/Breadcrumbs.vue'
 import HelpTooltip from '../_common/HelpTooltip.vue'
 import TableExportActions from './TableExportActions.vue'
 import TableSavedFilters from './TableSavedFilters.vue'
+import TableFilterCard from './TableFilterCard.vue'
+import DatePicker from '../_common/DatePicker.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
 import StatusBadge from '../shared/StatusBadge.vue'
@@ -247,12 +247,12 @@ function formatDate(iso) {
 
 // ── Filter state ──────────────────────────────────────────────────────────────
 const search = ref('')
-const typeFilter = ref([])
-const statusFilter = ref([])
-const createdByFilter = ref('')
-const dateFilter = ref('any')
-const customDateFrom = ref(null)
-const customDateTo = ref(null)
+const emptyFilters = () => ({
+  createdFrom: null, createdTo: null, activeFrom: null, activeTo: null,
+  createdBy: [], statuses: [], type: [],
+})
+const draft = ref(emptyFilters())
+const filters = ref(emptyFilters())
 
 const TYPE_LABELS = { discount: 'Discount', gift: 'Gift', multi_buy: 'Multi-buy', step_discount: 'Step discount' }
 const STATUS_LABELS = { active: 'Active', scheduled: 'Scheduled', ended: 'Ended' }
@@ -260,53 +260,30 @@ const STATUS_LABELS = { active: 'Active', scheduled: 'Scheduled', ended: 'Ended'
 const typeFilterItems = computed(() =>
   [...new Set(reportItems.value.map(r => r.type))].sort().map(t => ({ label: TYPE_LABELS[t] ?? t, value: t }))
 )
-const statusFilterItems = computed(() =>
-  [...new Set(reportItems.value.map(r => r.status))].sort().map(s => ({ label: STATUS_LABELS[s] ?? s, value: s }))
-)
-const dateFilterItems = [
-  { value: 'any',     title: 'Any date' },
-  { value: 'last_7',  title: 'Last 7 days' },
-  { value: 'last_14', title: 'Last 14 days' },
-  { value: 'last_30', title: 'Last 30 days' },
-  { value: 'custom',  title: 'Custom period' },
-]
-
-const createdByFilterItems = computed(() => [
-  { value: '', title: 'All creators' },
-  ...[...new Set(reportItems.value.map(r => r.createdBy).filter(Boolean))].sort()
-    .map(c => ({ value: c, title: c })),
-])
-
-const hasActiveFilters = computed(() =>
-  search.value.trim() !== '' ||
-  typeFilter.value.length > 0 ||
-  statusFilter.value.length > 0 ||
-  createdByFilter.value !== '' ||
-  dateFilter.value !== 'any' ||
-  !!customDateFrom.value || !!customDateTo.value
+const statusFilterItems = REPORTED_STATUSES.map(s => ({ label: STATUS_LABELS[s], value: s }))
+const createdByItems = computed(() =>
+  [...new Set(reportItems.value.map(r => r.createdBy).filter(Boolean))].sort()
 )
 
-function clearFilters() {
-  search.value = ''
-  typeFilter.value = []
-  statusFilter.value = []
-  createdByFilter.value = ''
-  dateFilter.value = 'any'
-  customDateFrom.value = null
-  customDateTo.value = null
+const hasActiveFilters = computed(() => {
+  const f = filters.value
+  return !!(f.createdFrom || f.createdTo || f.activeFrom || f.activeTo || f.createdBy.length || f.statuses.length || f.type.length)
+})
+
+function applyFilters() {
+  filters.value = JSON.parse(JSON.stringify(draft.value))
+}
+
+function resetFilters() {
+  draft.value = emptyFilters()
+  filters.value = emptyFilters()
 }
 
 // ── Sorting and saved filters ─────────────────────────────────────────────────
 const sortBy = ref([])
 
 const filterOptions = computed(() => ({
-  search: search.value.trim(),
-  type: typeFilter.value,
-  status: statusFilter.value,
-  createdBy: createdByFilter.value,
-  dateFilter: dateFilter.value,
-  customDateFrom: customDateFrom.value,
-  customDateTo: customDateTo.value,
+  filters: filters.value,
   sortBy: sortBy.value,
 }))
 
@@ -318,56 +295,41 @@ const seedFilters = [
     name: 'Ended rules',
     user: { id: 'u-anna', name: 'Anna K.' },
     sharedGroups: ['Marketing'],
-    options: { search: '', type: [], status: ['ended'], createdBy: '', dateFilter: 'any', customDateFrom: null, customDateTo: null, sortBy: [{ key: 'usageCount', order: 'desc' }] },
+    options: { filters: { ...emptyFilters(), statuses: ['ended'] }, sortBy: [{ key: 'usageCount', order: 'desc' }] },
   },
   {
-    id: 'seed-report-running',
-    name: 'Running in the last 30 days',
+    id: 'seed-report-created-by',
+    name: 'Created by Martin P.',
     user: { id: 'u-martin', name: 'Martin P.' },
     sharedGroups: ['Marketing', 'Ecommerce'],
-    options: { search: '', type: [], status: [], createdBy: '', dateFilter: 'last_30', customDateFrom: null, customDateTo: null, sortBy: [] },
+    options: { filters: { ...emptyFilters(), createdBy: ['Martin P.'] }, sortBy: [] },
   },
 ]
 
 function applySavedFilter(filter) {
   const o = filter?.options
-  search.value = o?.search ?? ''
-  typeFilter.value = [...(o?.type ?? [])]
-  statusFilter.value = [...(o?.status ?? [])]
-  createdByFilter.value = o?.createdBy ?? ''
-  dateFilter.value = o?.dateFilter ?? 'any'
-  customDateFrom.value = o?.customDateFrom ?? null
-  customDateTo.value = o?.customDateTo ?? null
-  sortBy.value = (o?.sortBy ?? []).map(s => ({ ...s }))
+  const next = { ...emptyFilters(), ...(o?.filters ?? {}) }
+  draft.value = JSON.parse(JSON.stringify(next))
+  filters.value = JSON.parse(JSON.stringify(next))
+  sortBy.value = (o?.sortBy ?? []).map(x => ({ ...x }))
 }
 
 // ── Filtered items ────────────────────────────────────────────────────────────
 const filteredItems = computed(() => {
+  const f = filters.value
   let result = [...reportItems.value]
   if (search.value.trim()) {
     const q = search.value.toLowerCase()
     result = result.filter(r => r.name.toLowerCase().includes(q))
   }
-  if (typeFilter.value.length) result = result.filter(r => typeFilter.value.includes(r.type))
-  if (statusFilter.value.length) result = result.filter(r => statusFilter.value.includes(r.status))
-  if (createdByFilter.value) result = result.filter(r => r.createdBy === createdByFilter.value)
-  if (dateFilter.value !== 'any') {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    if (dateFilter.value === 'last_7' || dateFilter.value === 'last_14' || dateFilter.value === 'last_30') {
-      const days = dateFilter.value === 'last_7' ? 7 : dateFilter.value === 'last_14' ? 14 : 30
-      const from = new Date(today)
-      from.setDate(from.getDate() - days)
-      const fromIso = from.toISOString().split('T')[0]
-      const todayIso = today.toISOString().split('T')[0]
-      result = result.filter(r =>
-        (!r.startDate || r.startDate <= todayIso) && (!r.endDate || r.endDate >= fromIso)
-      )
-    } else if (dateFilter.value === 'custom') {
-      if (customDateFrom.value) result = result.filter(r => !r.endDate || r.endDate >= customDateFrom.value)
-      if (customDateTo.value) result = result.filter(r => !r.startDate || r.startDate <= customDateTo.value)
-    }
-  }
+  if (f.type.length) result = result.filter(r => f.type.includes(r.type))
+  if (f.statuses.length) result = result.filter(r => f.statuses.includes(r.status))
+  if (f.createdBy.length) result = result.filter(r => f.createdBy.includes(r.createdBy))
+  const created = r => (r.createdAt ?? '').slice(0, 10)
+  if (f.createdFrom) result = result.filter(r => created(r) >= f.createdFrom)
+  if (f.createdTo) result = result.filter(r => created(r) <= f.createdTo)
+  if (f.activeFrom) result = result.filter(r => !r.endDate || r.endDate >= f.activeFrom)
+  if (f.activeTo) result = result.filter(r => !r.startDate || r.startDate <= f.activeTo)
   return result
 })
 
@@ -416,8 +378,4 @@ onMounted(async () => {
   text-decoration: underline;
 }
 
-.filter-row {
-  gap: 16px;
-  padding: 20px 0;
-}
 </style>

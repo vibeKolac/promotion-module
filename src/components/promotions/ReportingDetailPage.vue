@@ -46,34 +46,15 @@
       :class="mobile ? '' : 'search-input'"
     />
 
-    <!-- Filter row -->
-    <div class="d-flex align-center flex-wrap filter-row">
-      <v-select
-        v-model="dateFilter"
-        :items="dateFilterItems"
-        item-title="title"
-        item-value="value"
-        label="Order created"
-        variant="outlined"
-        density="compact"
-        hide-details
-        style="max-width: 175px"
-      />
-      <template v-if="dateFilter === 'custom'">
-        <DatePicker v-model="customDateFrom" label="From" style="max-width: 175px" />
-        <DatePicker v-model="customDateTo" label="To" style="max-width: 175px" />
-      </template>
-      <v-btn
-        v-if="hasActiveFilters"
-        variant="text"
-        size="small"
-        color="primary"
-        @click="clearFilters"
-      >
-        <v-icon size="16" class="mr-1">mdi-close-circle</v-icon>
-        Clear filters
-      </v-btn>
-    </div>
+    <!-- Filters (ESA filter card) -->
+    <TableFilterCard @submit="applyFilters" @reset="resetFilters">
+      <v-col cols="12" sm="6" md="3" lg="2">
+        <DatePicker v-model="draft.createdFrom" label="Order created: From" hide-details="auto" />
+      </v-col>
+      <v-col cols="12" sm="6" md="3" lg="2">
+        <DatePicker v-model="draft.createdTo" label="Order created: To" hide-details="auto" :min="draft.createdFrom" />
+      </v-col>
+    </TableFilterCard>
 
     <!-- Orders table -->
     <v-card border elevation="0">
@@ -138,7 +119,10 @@
           <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template #no-data>
-          <div class="text-center pa-8 text-medium-emphasis">No orders match the current filters</div>
+          <div class="text-center pa-8 text-medium-emphasis">No orders match the current filters
+            <div v-if="hasActiveFilters" class="mt-2">
+              <v-btn variant="text" color="info" @click="resetFilters">Reset filter</v-btn>
+            </div></div>
         </template>
       </v-data-table>
     </v-card>
@@ -154,6 +138,7 @@ import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
 import TableExportActions from './TableExportActions.vue'
 import TableSavedFilters from './TableSavedFilters.vue'
+import TableFilterCard from './TableFilterCard.vue'
 import DatePicker from '../_common/DatePicker.vue'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
@@ -175,39 +160,25 @@ const breadcrumbs = computed(() => [
 
 // ── Filter state ──────────────────────────────────────────────────────────────
 const search = ref('')
-const dateFilter = ref('any')
-const customDateFrom = ref(null)
-const customDateTo = ref(null)
+const draft = ref({ createdFrom: null, createdTo: null })
+const filters = ref({ createdFrom: null, createdTo: null })
 
-const dateFilterItems = [
-  { value: 'any',     title: 'Any date' },
-  { value: 'last_7',  title: 'Last 7 days' },
-  { value: 'last_14', title: 'Last 14 days' },
-  { value: 'last_30', title: 'Last 30 days' },
-  { value: 'custom',  title: 'Custom period' },
-]
+const hasActiveFilters = computed(() => !!(filters.value.createdFrom || filters.value.createdTo))
 
-const hasActiveFilters = computed(() =>
-  search.value.trim() !== '' ||
-  dateFilter.value !== 'any' ||
-  !!customDateFrom.value || !!customDateTo.value
-)
+function applyFilters() {
+  filters.value = { ...draft.value }
+}
 
-function clearFilters() {
-  search.value = ''
-  dateFilter.value = 'any'
-  customDateFrom.value = null
-  customDateTo.value = null
+function resetFilters() {
+  draft.value = { createdFrom: null, createdTo: null }
+  filters.value = { createdFrom: null, createdTo: null }
 }
 
 // ── Sorting and saved filters ─────────────────────────────────────────────────
 const sortBy = ref([])
 
 const filterOptions = computed(() => ({
-  search: search.value.trim(),
-  dateFilter: dateFilter.value,
-  customDateFrom: customDateFrom.value,
-  customDateTo: customDateTo.value,
+  filters: filters.value,
   sortBy: sortBy.value,
 }))
 
@@ -215,21 +186,19 @@ const canSaveFilter = computed(() => hasActiveFilters.value || sortBy.value.leng
 
 const seedFilters = [
   {
-    id: 'seed-orders-30',
-    name: 'Orders of the last 30 days',
+    id: 'seed-orders-spring',
+    name: 'Orders since 1 March, newest first',
     user: { id: 'u-martin', name: 'Martin P.' },
     sharedGroups: ['Marketing', 'Ecommerce'],
-    options: { search: '', dateFilter: 'last_30', customDateFrom: null, customDateTo: null, sortBy: [{ key: 'orderCreatedDate', order: 'desc' }] },
+    options: { filters: { createdFrom: '2026-03-01', createdTo: null }, sortBy: [{ key: 'orderCreatedDate', order: 'desc' }] },
   },
 ]
 
 function applySavedFilter(filter) {
-  const o = filter?.options
-  search.value = o?.search ?? ''
-  dateFilter.value = o?.dateFilter ?? 'any'
-  customDateFrom.value = o?.customDateFrom ?? null
-  customDateTo.value = o?.customDateTo ?? null
-  sortBy.value = (o?.sortBy ?? []).map(s => ({ ...s }))
+  const next = { createdFrom: null, createdTo: null, ...(filter?.options?.filters ?? {}) }
+  draft.value = { ...next }
+  filters.value = { ...next }
+  sortBy.value = (filter?.options?.sortBy ?? []).map(x => ({ ...x }))
 }
 
 // ── Filtered orders ───────────────────────────────────────────────────────────
@@ -244,19 +213,9 @@ const filteredOrders = computed(() => {
       (o.ruleCouponCode && o.ruleCouponCode.toLowerCase().includes(q))
     )
   }
-  if (dateFilter.value !== 'any') {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    if (dateFilter.value === 'last_7' || dateFilter.value === 'last_14' || dateFilter.value === 'last_30') {
-      const days = dateFilter.value === 'last_7' ? 7 : dateFilter.value === 'last_14' ? 14 : 30
-      const cutoff = new Date(today)
-      cutoff.setDate(cutoff.getDate() - days)
-      result = result.filter(o => new Date(o.orderCreatedDate) >= cutoff)
-    } else if (dateFilter.value === 'custom') {
-      if (customDateFrom.value) result = result.filter(o => o.orderCreatedDate >= customDateFrom.value)
-      if (customDateTo.value) result = result.filter(o => o.orderCreatedDate <= customDateTo.value)
-    }
-  }
+  const day = o => String(o.orderCreatedDate ?? '').slice(0, 10)
+  if (filters.value.createdFrom) result = result.filter(o => day(o) >= filters.value.createdFrom)
+  if (filters.value.createdTo) result = result.filter(o => day(o) <= filters.value.createdTo)
   return result
 })
 
@@ -322,8 +281,4 @@ onMounted(async () => {
   max-width: 480px;
 }
 
-.filter-row {
-  gap: 16px;
-  padding: 20px 0;
-}
 </style>
