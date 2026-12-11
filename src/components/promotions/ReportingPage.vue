@@ -64,7 +64,7 @@
           hide-details
         />
       </v-col>
-      <v-col v-if="!serbiaMode" cols="12" sm="6" md="4" lg="3">
+      <v-col cols="12" sm="6" md="4" lg="3">
         <v-select
           v-model="draft.type"
           :items="typeFilterItems"
@@ -233,9 +233,10 @@ const serbiaMode = computed(() => route.path.startsWith('/serbia'))
 const basePath = computed(() => serbiaMode.value ? '/serbia' : '')
 
 const REPORTED_STATUSES = ['active', 'scheduled', 'ended']
+const SERBIA_TYPES = ['discount', 'multi_buy']
 const reportItems = computed(() =>
   store.items
-    .filter(r => REPORTED_STATUSES.includes(r.status) && (!serbiaMode.value || r.type === 'discount'))
+    .filter(r => REPORTED_STATUSES.includes(r.status) && (!serbiaMode.value || SERBIA_TYPES.includes(r.type)))
     .map(r => ({ ...r, discountType: TYPE_LABELS[r.type] ?? r.type }))
 )
 
