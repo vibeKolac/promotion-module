@@ -112,7 +112,8 @@
                 />
               </template>
             </v-tooltip>
-            <CsvExportButton filename="promotion-reporting.csv" :columns="allHeaders.filter(h => h.key !== 'actions')" :rows="filteredItems" />
+            <v-spacer />
+            <TableExportActions filename="promotion-reporting.csv" :columns="allHeaders" :all-rows="reportItems" :rows="filteredItems" />
           </div>
         </template>
 
@@ -207,7 +208,7 @@ import { useRouter, useRoute } from 'vue-router'
 import ContentHeader from '../_common/ContentHeader.vue'
 import Breadcrumbs from '../_common/Breadcrumbs.vue'
 import HelpTooltip from '../_common/HelpTooltip.vue'
-import CsvExportButton from './CsvExportButton.vue'
+import TableExportActions from './TableExportActions.vue'
 import { usePromotionsStore } from '../../stores/promotions'
 import TextInput from '../_common/TextInput.vue'
 import StatusBadge from '../shared/StatusBadge.vue'
